@@ -19,3 +19,18 @@ form button:disabled{opacity:.65;cursor:wait}
 .internal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin-top:27px}.internal-case{min-width:0;background:#f2e3dd;border:1px solid #d6bdba;padding:clamp(16px,2.4vw,36px)}.internal-case h3{font-size:clamp(1.55rem,2.5vw,2.6rem);font-weight:500;letter-spacing:-.06em}.internal-case .eyebrow{margin-bottom:10px;color:#823d50}.internal-case .case-notes{margin:18px 0 0}.workflow{background:#372139;color:#fff4eb;margin:0;padding:16px;border-radius:5px}.workflow figcaption{font-weight:bold;margin-bottom:12px}.workflow ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;list-style:none;padding:0;margin:0}.workflow li{min-width:0;display:grid;align-content:space-between;gap:6px;background:#573651;border-bottom:3px solid #fb947a;padding:10px 8px;line-height:1.3;overflow-wrap:anywhere}.workflow li span{color:#f5c5b9;font-size:.85rem}.workflow li b{font-size:.875rem}
 @media(max-width:850px){.internal-grid{grid-template-columns:1fr}}
 @media(max-width:380px){.workflow ol{grid-template-columns:1fr}}
+.internal-grid{align-items:start;gap:clamp(20px,3vw,42px)}
+.internal-case{padding:0;background:#fff9f2;overflow:hidden;border:1px solid #d6bdba;border-radius:7px;box-shadow:0 10px 24px #42283c0a}
+.internal-cover{position:relative;margin:0;background:#38223a}
+.internal-cover img{display:block;width:100%;height:auto;aspect-ratio:832/466;object-fit:cover}
+.case-status{position:absolute;left:15px;bottom:15px;color:#fff4ec;background:#281a28;padding:7px 10px;border-radius:3px;font-size:.85rem;font-weight:700}
+.internal-content{padding:clamp(17px,2.4vw,36px)}
+.internal-content h3{margin:0 0 .45em}
+.internal-content>p{color:#594450;margin-bottom:1em}
+.case-details{border-top:1px solid var(--line);padding-top:13px}
+.case-details summary{color:#84394b}
+.case-details .workflow{margin:12px 0 0}
+.internal-cover{background:#e8edf1}
+.internal-cover a{display:block}
+.internal-cover img{aspect-ratio:16/10;object-fit:contain;object-position:center;background:#e8edf1}
+.case-status{pointer-events:none}

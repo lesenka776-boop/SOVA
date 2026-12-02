@@ -2,10 +2,16 @@ from pathlib import Path
 from html import escape as e
 from PIL import Image
 import json
+from hashlib import sha256
 
 domain = 'https://zhiltsova.site'
 nav = [('systems','Systems'),('digital','Digital'),('industries','Отрасли'),('projects','Портфолио'),('demo','Демо'),('pricing','Стоимость'),('insights','База знаний')]
 pages = []
+def asset_url(name):
+    version = sha256(Path('assets', name).read_bytes()).hexdigest()[:12]
+    return f'/assets/{name}?v={version}'
+css_url = asset_url('site.css')
+js_url = asset_url('site.js')
 def link(path, label, cls=''):
     return f'<a class="{cls}" href="{path}">{label}</a>'
 def button(path,label): return link(path,label,'button')
@@ -21,7 +27,7 @@ def page(path,title,desc,eyebrow,body,extra='',action='',service=False,headline=
     hero=f'<div><p class="eyebrow">{eyebrow}</p><h1>{headline or title}</h1><p>{desc}</p>{action}</div>'
     file=Path(path.strip('/')+('/index.html' if path.endswith('/') else '')) if path!='/' else Path('index.html')
     file.parent.mkdir(parents=True,exist_ok=True)
-    file.write_text(f'''<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(name)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{url}"><meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:site_name" content="SOVA Business &amp; Digital Solutions"><meta property="og:title" content="{e(name)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{url}"><meta property="og:image" content="{domain}/assets/share.png"><link rel="icon" href="/assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css"><script type="application/ld+json">{json.dumps(schema,ensure_ascii=False)}</script><script defer src="/assets/site.js"></script></head><body><a class="skip" href="#main">К содержанию</a><header class="top"><div class="wrap bar"><a class="brand" href="/" aria-label="SOVA, главная"><img src="/assets/owl.webp" alt="" width="37" height="40">SOVA</a><button type="button" class="menubtn" aria-expanded="false" aria-controls="nav">Меню</button><nav class="nav" id="nav" aria-label="Основная навигация">{menu}<a href="/contact/">Контакты</a></nav></div></header><main id="main"><section class="hero {'home' if path=='/' else ''}"><div class="wrap {'hero-grid' if extra else ''}">{hero}{extra}</div></section>{body}</main><footer class="bottom"><div class="wrap"><a class="brand" href="/"><img src="/assets/owl.webp" alt="" width="37" height="40">SOVA</a><small>Business &amp; Digital Solutions</small><a href="/contact/">Контакты</a><a href="/policy.html">Политика конфиденциальности</a><button type="button" class="secondary" id="analytics">Подключить аналитику</button></div></footer></body></html>''')
+    file.write_text(f'''<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(name)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{url}"><meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:site_name" content="SOVA Business &amp; Digital Solutions"><meta property="og:title" content="{e(name)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{url}"><meta property="og:image" content="{domain}/assets/share.png"><link rel="icon" href="/assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="{css_url}"><script type="application/ld+json">{json.dumps(schema,ensure_ascii=False)}</script><script defer src="{js_url}"></script></head><body><a class="skip" href="#main">К содержанию</a><header class="top"><div class="wrap bar"><a class="brand" href="/" aria-label="SOVA, главная"><img src="/assets/owl.webp" alt="" width="37" height="40">SOVA</a><button type="button" class="menubtn" aria-expanded="false" aria-controls="nav">Меню</button><nav class="nav" id="nav" aria-label="Основная навигация">{menu}<a href="/contact/">Контакты</a></nav></div></header><main id="main"><section class="hero {'home' if path=='/' else ''}"><div class="wrap {'hero-grid' if extra else ''}">{hero}{extra}</div></section>{body}</main><footer class="bottom"><div class="wrap"><a class="brand" href="/"><img src="/assets/owl.webp" alt="" width="37" height="40">SOVA</a><small>Business &amp; Digital Solutions</small><a href="/contact/">Контакты</a><a href="/policy.html">Политика конфиденциальности</a><button type="button" class="secondary" id="analytics">Подключить аналитику</button></div></footer></body></html>''')
     pages.append(url)
 def cta(service): return button('/contact/?service='+service,'Обсудить задачу')
 
@@ -65,17 +71,27 @@ internal_projects = [
   'Собрали интерфейс с коммерческими предложениями, причинами отказа, подсказками для повторного контакта и статусами.',
   'Менеджер получает карточку для подготовки разговора и может зафиксировать, когда вернуться к сделке.',
   [('Контекст', 'Открыть предложение'), ('Подготовка', 'Уточнить причину отказа'), ('Действие', 'Назначить повторный контакт')]),
- ('Пилотный сценарий', 'Передача заявки на валидацию',
-  'При передаче технической заявки нужно видеть комплектность, ответ и причину возврата.',
-  'Собрали маршрут с приёмом заявки, возвратом на уточнение, повторной отправкой и историей переходов.',
-  'У отправителя и принимающей стороны есть общий статус и понятный следующий шаг по заявке.',
-  [('Передача', 'Заявка на рассмотрении'), ('Ответ', 'Возвращена на уточнение'), ('Продолжение', 'Можно отправить повторно')]),
+ ('Внутренняя разработка', 'Планер выездов на валидацию',
+  'При планировании выезда нужно сопоставить занятость инженеров, время в дороге и работы на объектах.',
+  'Собрали календарь выездов с раздельной разметкой дороги, работы на объекте и отсутствий.',
+  'Руководитель видит занятость команды на одном экране и может проверить пересечения перед назначением нового выезда.',
+  [('Заявка', 'Выбрать объект'), ('Планирование', 'Проверить занятость'), ('График', 'Зафиксировать выезд')]),
 ]
 def internal_cases():
-    parts = ['<div id="internal"><p class="eyebrow">Внутренние разработки</p><h2>Как SOVA переводит рабочий процесс в приложение</h2><p>Обезличенные схемы показывают реальные рабочие сценарии и пилоты.</p><div class="internal-grid">']
-    for status,title,task,solution,result,steps in internal_projects:
+    parts = ['<div id="internal"><p class="eyebrow">Внутренние разработки</p><h2>Приложения для работы команды</h2><p>Обезличенные экраны приложений. Нажмите на изображение, чтобы открыть его крупнее.</p><div class="internal-grid">']
+    covers = ('staffing', 'arnold', 'sales', 'validation')
+    for cover,(status,title,task,solution,result,steps) in zip(covers,internal_projects):
         flow = ''.join(f'<li><span>{label}</span><b>{step}</b></li>' for label,step in steps)
-        parts.append(f'<article class="internal-case"><p class="eyebrow">{status}</p><h3>{title}</h3><figure class="workflow"><figcaption>Сценарий работы</figcaption><ol>{flow}</ol></figure><dl class="case-notes"><div><dt>Задача</dt><dd>{task}</dd></div><div><dt>Что сделали</dt><dd>{solution}</dd></div><div><dt>Что получает пользователь</dt><dd>{result}</dd></div></dl></article>')
+        image = f'case-screen-{cover}.webp'
+        with Image.open(Path('assets', image)) as screenshot:
+            width, height = screenshot.size
+        parts.append(f'''<article class="internal-case">
+        <figure class="internal-cover"><a href="/assets/{image}" target="_blank" rel="noopener" aria-label="Открыть экран: {e(title)}"><img src="/assets/{image}" width="{width}" height="{height}" loading="lazy" decoding="async" alt="{e(title)} — обезличенный экран"></a><figcaption class="case-status">{status}</figcaption></figure>
+        <div class="internal-content"><h3>{title}</h3><p>{result}</p>
+        <details class="case-details"><summary>Задача и решение</summary>
+        <dl class="case-notes"><div><dt>Задача</dt><dd>{task}</dd></div><div><dt>Что сделали</dt><dd>{solution}</dd></div></dl>
+        <figure class="workflow"><figcaption>Сценарий работы</figcaption><ol>{flow}</ol></figure>
+        </details></div></article>''')
     return ''.join(parts)+'</div></div>'
 
 page('/','Управление бизнесом и сайты, которые ведут к заявке','Помогаем собственникам понять, какие проекты приносят прибыль, где буксует работа и как клиент доходит до заявки. Проектируем систему управления и корпоративные сайты.','SOVA Business & Digital Solutions',band(deliverables)+band(internal_cases())+band(euro_case())+'<section class="band showcase"><div class="wrap split"><div><p class="eyebrow">Интерактивная модель</p><h2>Какое решение примете вы?</h2><p>Выберите сценарий. Сопоставьте цифры и посмотрите, на каком этапе стоит вмешаться.</p></div>'+board+'</div></section>',owl,'<div class="actions">'+cta('diagnostics')+link('/projects/','Смотреть кейсы','button secondary')+'</div>',headline='Увидеть, где бизнес <em>теряет деньги</em>')
