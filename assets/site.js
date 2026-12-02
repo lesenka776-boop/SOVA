@@ -14,9 +14,9 @@ const percent = value => Number.isFinite(value) ? format.format(value) + '%' : '
 const perHour = (cost, worked) => worked ? rub(cost / worked) : '—';
 
 const scenes = {
-  projects: ['Маржа снижается до закрытия проекта', 'Маржа по плану', '28%', 'Маржа по прогнозу', '19%', 68, 'Проверьте перерасход часов и согласуйте дополнительные работы до следующего этапа.', '/demo/#economics', 'Открыть модель'],
-  people: ['У команды есть резерв времени', 'Продуктивная загрузка', '72%', 'Время простоя', '12%', 72, 'Уточните причину простоя, прежде чем расширять штат.', '/demo/#people', 'Открыть модель'],
-  digital: ['Обращения теряются на этапе заявки', 'Посещения страницы', '1 200', 'Отправленные заявки', '24', 2, 'Проверьте события формы и сравните доли обращений по источникам.', '/services/search/', 'Подробнее об аналитике']
+  projects: ['Маржа снижается до закрытия проекта', 'План', '28%', 'Прогноз', '19%', 68, 'Проверьте перерасход часов и согласуйте дополнительные работы до следующего этапа.', '/demo/#economics', 'Открыть модель'],
+  people: ['У команды есть резерв времени', 'Загрузка', '72%', 'Простой', '12%', 17, 'Уточните причину простоя, прежде чем расширять штат.', '/demo/#people', 'Открыть модель'],
+  digital: ['Обращения теряются на этапе заявки', 'Визиты', '1 200', 'Заявки', '24', 2, 'Проверьте события формы и сравните доли обращений по источникам.', '/services/search/', 'Подробнее об аналитике']
 };
 const ownerBoard = document.getElementById('owner-board');
 if (ownerBoard) {
@@ -25,7 +25,7 @@ if (ownerBoard) {
     control.addEventListener('click', () => {
       for (const item of buttons) item.setAttribute('aria-pressed', item === control);
       const [title, labelA, valueA, labelB, valueB, ratio, copy, url, action] = scenes[control.dataset.scene];
-      document.getElementById('scene').innerHTML = `<h2>${title}</h2><div class="metric"><span>${labelA}</span><b>${valueA}</b></div><div class="metric"><span>${labelB}</span><b>${valueB}</b></div><div class="track" aria-hidden="true"><span style="width:${ratio}%"></span></div><p>${copy}</p>`;
+      document.getElementById('scene').innerHTML = `<h2>${title}</h2><div class="mini-chart" role="img" aria-label="${labelA} ${valueA}, ${labelB} ${valueB}"><div><span>${labelA}</span><i style="--bar:100%"></i><b>${valueA}</b></div><div><span>${labelB}</span><i style="--bar:${ratio}%"></i><b>${valueB}</b></div></div><p>${copy}</p>`;
       const follow = document.getElementById('scene-follow');
       follow.href = url;
       follow.textContent = action;
@@ -42,7 +42,7 @@ function people(input) {
   return { cost: rub(cost), pool: hours(pool), productiveHours: hours(productive),
     idleHours: hours(idle), supportHours: hours(pool - productive - idle),
     hourly: perHour(cost, productive), idleCost: pool ? rub(cost * input.idle / 100) : '—',
-    payShare: percent(100 * input.pay / cost) };
+    payShare: percent(100 * input.pay / cost), chart: [productive, idle, pool - productive - idle] };
 }
 
 function economics(input) {
@@ -53,15 +53,24 @@ function economics(input) {
   return { labor: rub(labor), cost: rub(cost), gross: rub(input.revenue - labor - input.direct), forecast: rub(forecast),
     deviation: rub(forecast - input.budget), contribution: rub(contribution),
     plannedMargin: percent(100 * (input.revenue - input.budget) / input.revenue),
-    margin: percent(100 * contribution / input.revenue) };
+    margin: percent(100 * contribution / input.revenue), chart: [input.budget, cost, forecast] };
 }
 
 for (const form of document.querySelectorAll('[data-model]')) {
-  const model = form.dataset.model === 'people' ? people : economics;
+  const staffing = form.dataset.model === 'people';
+  const model = staffing ? people : economics;
+  const chartFormat = staffing ? hours : rub;
+  const bars = Array.from(form.querySelectorAll('.mini-chart div'));
   const update = () => {
     const valid = Array.from(form.elements).every(field => field.validity.valid);
     const input = Object.fromEntries(Array.from(new FormData(form), ([name, value]) => [name, Number(value)]));
     const data = valid ? model(input) : null;
+    const chart = data?.chart ?? [0, 0, 0];
+    const max = Math.max(1, ...chart);
+    bars.forEach((bar, index) => {
+      bar.querySelector('i').style.setProperty('--bar', (chart[index] * 100 / max) + '%');
+      bar.querySelector('b').textContent = data ? chartFormat(chart[index]) : '—';
+    });
     form.querySelector('.form-status').textContent = valid
       ? (data ? '' : 'Загрузка и простои в сумме должны составлять не более 100%.')
       : 'Введите целые числа в пределах, указанных для каждого поля.';
