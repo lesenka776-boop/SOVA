@@ -1,4 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://zhiltsova.site/</loc><lastmod>2026-08-14</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://zhiltsova.site/services/diagnostics/</loc></url>
+  <url><loc>https://zhiltsova.site/services/people/</loc></url>
+  <url><loc>https://zhiltsova.site/services/project-economics/</loc></url>
+  <url><loc>https://zhiltsova.site/services/operations/</loc></url>
+  <url><loc>https://zhiltsova.site/services/automation/</loc></url>
+  <url><loc>https://zhiltsova.site/services/websites/</loc></url>
+  <url><loc>https://zhiltsova.site/services/search/</loc></url>
+  <url><loc>https://zhiltsova.site/services/brand/</loc></url>
+  <url><loc>https://zhiltsova.site/</loc></url>
+  <url><loc>https://zhiltsova.site/systems/</loc></url>
+  <url><loc>https://zhiltsova.site/digital/</loc></url>
+  <url><loc>https://zhiltsova.site/industries/</loc></url>
+  <url><loc>https://zhiltsova.site/pricing/</loc></url>
+  <url><loc>https://zhiltsova.site/projects/</loc></url>
+  <url><loc>https://zhiltsova.site/insights/people-hour/</loc></url>
+  <url><loc>https://zhiltsova.site/insights/margin/</loc></url>
+  <url><loc>https://zhiltsova.site/insights/handoffs/</loc></url>
+  <url><loc>https://zhiltsova.site/insights/</loc></url>
+  <url><loc>https://zhiltsova.site/demo/</loc></url>
+  <url><loc>https://zhiltsova.site/calculator/</loc></url>
+  <url><loc>https://zhiltsova.site/contact/</loc></url>
+  <url><loc>https://zhiltsova.site/policy.html</loc></url>
 </urlset>
