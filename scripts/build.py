@@ -168,7 +168,7 @@ industry_scenarios = [
 ]
 def industry_content():
     navigation = '<nav class="industry-nav" aria-label="Выберите отрасль">'+''.join(link('#'+key,title) for key,title,_,_ in industry_scenarios)+'</nav>'
-    content=[band(navigation)]
+    content=['<section class="industry-jump"><div class="wrap">'+navigation+'</div></section>']
     for key,title,summary,scenarios in industry_scenarios:
         cards=[]
         for problem,situation,solution,result,visual,url,label in scenarios:
