@@ -69,120 +69,241 @@
       state[key] = key === 'paymentDays' || key === 'immediateShare' ? value : state[key] + value;
     }
   };
-  function derive(choices, includeNext = true) {
-    const state = { ...initial };
-    choices.forEach((choice, index) => {
-      apply(state, events[index].shock);
-      apply(state, events[index].choices[choice].effect);
-    });
-    if (includeNext && choices.length < events.length) apply(state, events[choices.length].shock);
-    const capacityGap = Math.max(0, state.hours - state.capacity);
-    const days = 20 + state.wait + Math.ceil(capacityGap / dailyCapacity);
-    const balance = Math.max(0, state.revenue - advance);
-    return { ...state, days, capacityGap, profit: state.revenue - state.cost,
-      margin: (state.revenue - state.cost) / state.revenue * 100,
-      settlement: days + state.paymentDays, receipt: Math.round(balance * state.immediateShare) };
-  }
-  const baseline = derive([], false);
-  let choices = [];
-  let pending = null;
-  let feedback = null;
+  const projects = [
+    {id:'modern',name:'Модернизация участка',client:'Договор А',revenue:5000000,cost:3600000,hours:640,capacity:720,advance:2000000,days:20,paymentDays:10,stage:'Монтаж и приёмка'},
+    {id:'service',name:'Сервис оборудования',client:'Договор Б',revenue:2400000,cost:1750000,hours:240,capacity:280,advance:1200000,days:15,paymentDays:10,stage:'Закрытие этапа'},
+    {id:'design',name:'Проектирование линии',client:'Договор В',revenue:3200000,cost:2450000,hours:400,capacity:420,advance:1600000,days:25,paymentDays:15,stage:'Проектирование'}
+  ];
+  const initialDeals = [
+    {id:'lead-a',name:'Инженерное обследование',value:850000,stage:'КП отправлено',issue:'Ответа нет 8 рабочих дней',action:'Назначить повторный контакт'},
+    {id:'lead-b',name:'Сервисный контракт',value:1200000,stage:'Обсуждение условий',issue:'Не выяснены сроки принятия решения',action:'Запланировать уточнение'}
+  ];
+  const sections = [
+    ['owner','Кабинет собственника'],['projects','Проекты'],['people','Команда'],['sales','Продажи'],['finance','Финансы'],['arnold','Арнольд'],['history','Журнал решений'],['integrations','Интеграции'],['security','Безопасность']
+  ];
+  const workspaces = ['projects','people','projects','finance'];
+  const state = {view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner'};
+  const connectors = [
+    {id:'accounting',name:'1С',type:'HTTP-сервисы / OData',scope:'Финансовые документы · чтение',sample:'Дополнительная подтверждённая затрата по договору Б: 85 000 ₽.'},
+    {id:'crm',name:'Битрикс24',type:'REST API',scope:'CRM · чтение',sample:'Новое коммерческое предложение: профилактика оборудования · 650 000 ₽.'},
+    {id:'other',name:'Другие системы',type:'REST API / CSV / XLSX',scope:'Доступность ресурсов · чтение',sample:'Дополнительное доступное время по договору А: 24 часа.'}
+  ];
+  const permissions = {
+    owner: sections.map(([id])=>id),
+    project: ['projects','people','arnold','security'],
+    sales: ['sales','security']
+  };
+  const allowed=view=>permissions[state.role].includes(view);
+  const allDeals=()=>state.imports.crm?[...initialDeals,{id:'lead-c',name:'Профилактика оборудования',value:650000,stage:'КП отправлено',issue:'Нужен следующий контакт',action:'Запланировать контакт'}]:initialDeals;
+  const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const num = n => money.format(n);
+  const percent = n => decimals.format(n)+'%';
+  const signedDays = n => (n>0?'+':'')+n+' дн.';
+  const short = n => decimals.format(n/1000000)+' млн ₽';
   const get = id => document.getElementById(id);
-  const show = (element, visible) => { element.hidden = !visible; };
-  function bar(label, value, maximum, display, color) {
-    return `<div class="sim-bar"><div><span>${label}</span><strong>${display}</strong></div><div class="sim-track"><i style="--size:${Math.max(0, Math.min(100, value / maximum * 100))}%;--bar-color:${color}"></i></div></div>`;
+
+  function calculate(decisions) {
+    const record={...initial};
+    // Each open resource event is known from the start; its loss is included before a decision.
+    events.forEach((event,index)=>{
+      apply(record,event.shock);
+      if (Object.hasOwn(decisions,index)) apply(record,event.choices[decisions[index]].effect);
+    });
+    if(state.imports.other) record.capacity+=24;
+    const gap=Math.max(0,record.hours-record.capacity);
+    const days=20+record.wait+Math.ceil(gap/dailyCapacity);
+    const balance=Math.max(0,record.revenue-advance);
+    return {...record,days,gap,profit:record.revenue-record.cost,margin:(record.revenue-record.cost)/record.revenue*100,
+      settlement:days+record.paymentDays,receipt:Math.round(balance*record.immediateShare)};
   }
-  function renderDashboard(state) {
-    const metrics = [
-      ['Прогноз прибыли', fmt(state.profit), signed(state.profit - baseline.profit), state.profit < baseline.profit],
-      ['Маржа', decimals.format(state.margin) + '%', 'План 28%', state.margin < baseline.margin],
-      ['Срок сдачи', state.days + ' раб. дн.', state.days === 20 ? 'По плану' : '+' + (state.days - 20) + ' дн. к плану', state.days > 20],
-      ['Полный расчёт', 'День ' + state.settlement, fmt(state.receipt) + ' в день сдачи', state.settlement > baseline.settlement]
+  const baseline={revenue:initial.revenue,cost:initial.cost,profit:initial.revenue-initial.cost,margin:28,days:20,capacity:initial.capacity,hours:initial.hours,settlement:30};
+  function company(decisions=state.decisions) {
+    const modern={...projects[0],...calculate(decisions)};
+    const rows=[modern,...projects.slice(1).map(source=>{const project={...source};if(project.id==='service'&&state.imports.accounting)project.cost+=85000;return {...project,profit:project.revenue-project.cost,margin:(project.revenue-project.cost)/project.revenue*100,gap:Math.max(0,project.hours-project.capacity),settlement:project.days+project.paymentDays,receipt:0};})];
+    const sum=key=>rows.reduce((total,project)=>total+project[key],0);
+    return {rows,modern,revenue:sum('revenue'),cost:sum('cost'),profit:sum('profit'),hours:sum('hours'),capacity:sum('capacity'),advance:sum('advance'),get margin(){return this.profit/this.revenue*100;}};
+  }
+  const planProfit=projects.reduce((t,p)=>t+p.revenue-p.cost,0);
+  const planRevenue=projects.reduce((t,p)=>t+p.revenue,0);
+  const planCost=projects.reduce((t,p)=>t+p.cost,0);
+  function openIssues() {
+    return events.map((event,i)=>({id:i,title:event.title,source:event.source,area:workspaces[i]})).filter(issue=>!Object.hasOwn(state.decisions,issue.id));
+  }
+  function status(text,tone='neutral') {return `<span class="vc-status ${tone}">${escape(text)}</span>`;}
+  function bar(label,value,max,display,color='var(--vc-plum)'){
+    return `<div class="vc-bar"><div><span>${escape(label)}</span><strong>${escape(display)}</strong></div><div class="vc-track"><i style="--size:${Math.max(0,Math.min(100,value/max*100))}%;--tone:${color}"></i></div></div>`;
+  }
+  function panel(title,content,cls='') {return `<section class="vc-panel ${cls}"><h3>${escape(title)}</h3>${content}</section>`;}
+  function btn(label,attrs,kind='vc-button') {return `<button type="button" class="${kind}" ${attrs}>${escape(label)}</button>`;}
+  function kpi(label,value,note,tone='') {return `<article class="vc-kpi"><span>${label}</span><strong>${value}</strong><small class="${tone}">${note}</small></article>`;}
+  function renderNav() {
+    get('vc-nav').innerHTML=sections.filter(([id])=>allowed(id)).map(([id,label])=>`<button type="button" data-view="${id}" class="${state.view===id?'active':''}" ${state.view===id?'aria-current="page"':''}>${label}${id==='arnold'?'<span class="vc-nav-count">'+openIssues().filter(issue=>allowed(issue.area)).length+'</span>':''}</button>`).join('');
+  }
+  function renderKpis(data) {
+    const risks=openIssues().length+allDeals().filter(deal=>!state.sales[deal.id]).length+(!state.serviceReady?1:0)+(!state.designReady?1:0);
+    get('vc-kpis').innerHTML=[
+      kpi('Выручка по договорам',short(data.revenue),signed(data.revenue-planRevenue),data.revenue<planRevenue?'negative':'positive'),
+      kpi('Прогноз прибыли',short(data.profit),signed(data.profit-planProfit),data.profit<planProfit?'negative':'positive'),
+      kpi('Маржинальность',percent(data.margin),'План '+percent(planProfit/planRevenue*100),data.margin<planProfit/planRevenue*100?'negative':'positive'),
+      kpi('Требуют внимания',num(risks),risks?'Открытые ситуации':'Все решения приняты',risks?'negative':'positive')
+    ].join('');
+  }
+  function issueRows(issues) {
+    if(!issues.length) return '<div class="vc-empty">Все четыре решения по договору А приняты.</div>';
+    return '<div class="vc-inbox">'+issues.map(issue=>`<article><div>${status(issue.source,'warn')}<h4>${escape(issue.title)}</h4><small>Договор А</small></div>${btn('К решению',`data-issue="${issue.id}"`,'vc-button compact')}</article>`).join('')+'</div>';
+  }
+  function projectTable(data) {
+    return '<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Проект</th><th>Выручка</th><th>Прибыль</th><th>Маржа</th><th>Сдача</th></tr></thead><tbody>'+data.rows.map(p=>`<tr><th>${btn(p.name,`data-project="${p.id}"`,'vc-link')}<small>${p.client}</small></th><td>${fmt(p.revenue)}</td><td>${fmt(p.profit)}</td><td><div class="vc-inlinebar"><span>${percent(p.margin)}</span><i style="--size:${p.margin}%;--tone:${p.margin<25?'#cb7165':'#65967f'}"></i></div></td><td>День ${p.days}</td></tr>`).join('')+'</tbody></table></div>';
+  }
+  function showOwner(data) {
+    const max=Math.max(...data.rows.map(p=>p.profit));
+    const graph=data.rows.map(p=>bar(p.name,p.profit,max,fmt(p.profit),p.margin<25?'#cb7165':'#65967f')).join('');
+    const departments=[
+      ['projects','Проекты','3 договора',openIssues().filter(i=>i.area==='projects').length+' открытых решения'],
+      ['people','Команда',num(data.hours)+' ч работ',data.modern.gap?'Договор А: дефицит '+data.modern.gap+' ч':'Договор А: мощность достаточна'],
+      ['sales','Продажи',allDeals().length+' предложения',allDeals().filter(d=>!state.sales[d.id]).length+' без следующего контакта'],
+      ['finance','Финансы',fmt(data.advance)+' получено',Object.hasOwn(state.decisions,3)?'Условия оплаты согласованы':'Условия договора А требуют решения']
     ];
-    get('sim-metrics').innerHTML = metrics.map(([label,value,delta,risk]) => `<div class="sim-kpi"><span>${label}</span><strong>${value}</strong><small class="${risk ? 'negative' : 'positive'}">${delta}</small></div>`).join('');
-    const maxMoney = Math.max(state.revenue, state.cost, baseline.cost);
-    get('sim-money').innerHTML = bar('Выручка',state.revenue,maxMoney,fmt(state.revenue),'#8765a0') + bar('Бюджет по плану',baseline.cost,maxMoney,fmt(baseline.cost),'#bca6c2') + bar('Прогноз затрат',state.cost,maxMoney,fmt(state.cost),'#ca7366');
-    const maxHours = Math.max(state.hours, state.capacity);
-    get('sim-capacity').innerHTML = bar('Потребность',state.hours,maxHours,state.hours+' ч','#8765a0')+bar('Доступно',state.capacity,maxHours,state.capacity+' ч','#70a489');
-    get('sim-resource-note').textContent = state.capacityGap ? 'Не хватает ' + state.capacityGap + ' ч · срок скорректирован' : 'Резерв ' + (state.capacity-state.hours) + ' ч';
-    get('sim-resource-note').className = state.capacityGap ? 'negative' : 'positive';
-    const span = Math.max(state.settlement,baseline.settlement,20);
-    get('sim-schedule').innerHTML = bar('Плановая сдача',20,span,'день 20','#bca6c2')+bar('Прогноз сдачи',state.days,span,'день '+state.days,'#8765a0')+bar('Полный расчёт',state.settlement,span,'день '+state.settlement,'#ca7366');
+    return `<div class="vc-map">${departments.map(([id,title,metric,note])=>`<button class="vc-department" data-view="${id}"><span>${title}</span><strong>${metric}</strong><small>${note}</small></button>`).join('')}</div><div class="vc-two">${panel('Требуют решения по договору А',issueRows(openIssues())+'<div class="vc-other-alerts">'+(!state.serviceReady?btn('Договор Б · подготовить акт','data-project="service"','vc-link'):'')+(!state.designReady?btn('Договор В · назначить проверку','data-project="design"','vc-link'):'')+(allDeals().some(d=>!state.sales[d.id])?btn('Продажи · запланировать контакты','data-view="sales"','vc-link'):'')+'</div>')}${'<div class="vc-overview-stack">'+panel('Прибыль по проектам',graph+'<p class="vc-muted">На основе согласованной выручки и прогноза затрат.</p>')+panel('Портфель договоров',projectTable(data))+'</div>'}</div>`;
   }
-  function render() {
-    const index = choices.length;
-    const done = index === events.length;
-    const state = derive(choices);
-    renderDashboard(state);
-    get('sim-progress').textContent = done ? 'Все решения приняты' : 'Этап ' + (index+1) + ' из ' + events.length;
-    get('sim-steps').innerHTML = events.map((event,i) => `<li class="${i<index?'complete':i===index?'current':''}" ${i===index?'aria-current="step"':''}><span>${i<index?'✓':i+1}</span><strong>${event.name}</strong></li>`).join('');
-    show(get('sim-event'),!done);
-    show(get('sim-finish'),done);
-    show(get('sim-feedback'),!!feedback);
-    get('sim-back').disabled = !choices.length;
-    if (feedback) {
-      get('sim-feedback-title').textContent = feedback.title;
-      get('sim-feedback-text').textContent = feedback.text;
+  function issueCard(index,data) {
+    const event=events[index];
+    const chosen=state.decisions[index];
+    const current=state.activeIssue===index;
+    const options=current?event.choices.map((choice,i)=>{
+      const next=calculate({...state.decisions,[index]:i});
+      return `<button type="button" class="vc-choice ${state.pending===i?'selected':''}" data-choice="${i}" aria-pressed="${state.pending===i}"><span><strong>${escape(choice.title)}</strong><small>${escape(choice.detail)}</small></span><span class="vc-choice-impact">${signed(next.profit-data.modern.profit)}<small>Сдача: день ${next.days}</small></span></button>`;
+    }).join(''):'';
+    return `<article class="vc-issue ${current?'expanded':''}"><div class="vc-issue-head"><div>${status(chosen===undefined?'Требует решения':'Решение принято',chosen===undefined?'warn':'good')}<h4>${escape(event.title)}</h4><p>${escape(chosen===undefined?event.description:event.choices[chosen].feedback)}</p></div>${btn(current?'Свернуть':chosen===undefined?'Рассмотреть':'Изменить',`data-issue-inline="${index}"`,'vc-button compact')}</div>${current?`<div class="vc-facts">${event.data.map(([label,value])=>`<div><small>${escape(label)}</small><strong>${escape(value)}</strong></div>`).join('')}</div><div class="vc-choices" role="group" aria-label="Варианты решения">${options}</div><div class="vc-apply">${btn('Применить решение','id="vc-confirm"'+(state.pending===null?' disabled':''))}</div>`:''}</article>`;
+  }
+  function showProjects(data) {
+    const selected=data.rows.find(p=>p.id===state.project)||data.modern;
+    const max=Math.max(selected.revenue,selected.cost);
+    const details=`<div class="vc-kpis vc-project-kpis">${kpi('Договорная выручка',fmt(selected.revenue),'Согласованный объём')}${kpi('Прогноз затрат',fmt(selected.cost),'С учётом решений')}${kpi('Сдача','День '+selected.days,selected.stage)}</div><div class="vc-two">${panel('Экономика',bar('Выручка',selected.revenue,max,fmt(selected.revenue))+bar('Затраты',selected.cost,max,fmt(selected.cost),'#cb7165')+bar('Прибыль',selected.profit,max,fmt(selected.profit),'#65967f'))}${panel('Ресурс',bar('Потребность',selected.hours,Math.max(selected.hours,selected.capacity),selected.hours+' ч')+bar('Доступность',selected.capacity,Math.max(selected.hours,selected.capacity),selected.capacity+' ч','#65967f'))}</div>`;
+    const body=selected.id==='modern'?[0,2].map(i=>issueCard(i,data)).join(''):
+      selected.id==='service'?panel('Контрольная точка',`<p>Работы завершены. Необходимо подготовить акт и передать его на согласование заказчику.</p>${state.serviceReady?status('Акт подготовлен','good'):btn('Подготовить акт','data-task="service"')}`):
+      panel('Контрольная точка',`<p>Техническое задание получено. Назначьте внутреннюю проверку комплекта перед отправкой.</p>${state.designReady?status('Проверка назначена','good'):btn('Назначить проверку','data-task="design"')}`);
+    return panel('Договоры',projectTable(data))+`<section class="vc-panel"><div class="vc-panel-header"><div><small class="vc-muted">${selected.client}</small><h3>${escape(selected.name)}</h3></div>${status(selected.stage)}</div>${details}${body}</section>`;
+  }
+  function showPeople(data) {
+    const max=Math.max(...data.rows.flatMap(p=>[p.hours,p.capacity]));
+    const cards=data.rows.map(p=>`<div class="vc-load"><strong>${p.name}</strong>${bar('Потребность',p.hours,max,p.hours+' ч')}${bar('Доступно',p.capacity,max,p.capacity+' ч','#65967f')}${status(p.gap?'Дефицит '+p.gap+' ч':'Резерв '+(p.capacity-p.hours)+' ч',p.gap?'warn':'good')}</div>`).join('');
+    return `<div class="vc-two">${panel('Загрузка по договорам',cards)}${panel('Решение по мощности команды',issueCard(1,data))}</div>${panel('Календарь доступности','<div class="vc-calendar"><div></div>'+['Пн','Вт','Ср','Чт','Пт'].map(d=>'<strong>'+d+'</strong>').join('')+['Инженер А','Инженер Б','Инженер В','Инженер Г'].map((name,i)=>'<strong>'+name+'</strong>'+Array.from({length:5},(_,j)=>{const lost=(i===0&&j>1)||(i===1&&j>2);return '<span class="'+(lost?'absent':'busy')+'">'+(lost?'Недоступен':'Работа')+'</span>';}).join('')).join('')+'</div><p class="vc-muted">Иллюстрация известного ограничения: 96 часов мощности выпали из плана. Решение о резерве отражается в графике ресурса выше.</p>')}`;
+  }
+  function showSales() {
+    const deals=allDeals(),total=deals.reduce((sum,deal)=>sum+deal.value,0);
+    const sent=deals.filter(d=>d.stage==='КП отправлено').reduce((sum,d)=>sum+d.value,0);
+    const negotiating=total-sent;
+    return `<div class="vc-two">${panel('Воронка продаж',bar('КП отправлено',sent,total,fmt(sent))+bar('Обсуждение условий',negotiating,total,fmt(negotiating),'#b29ac5')+'<div class="vc-note"><strong>'+fmt(total)+'</strong><span>Потенциальная выручка. Пока сделки не подписаны, она не включается в выручку предприятия.</span></div>')}${panel('Следующие контакты',deals.map(deal=>`<div class="vc-deal"><h4>${deal.name}</h4><p>${fmt(deal.value)} · ${deal.stage}</p>${status(state.sales[deal.id]?'Контакт запланирован':deal.issue,state.sales[deal.id]?'good':'warn')}${state.sales[deal.id]?'':btn(deal.action,`data-lead="${deal.id}"`,'vc-button compact')}</div>`).join(''))}</div>`;
+  }
+  function showFinance(data) {
+    const max=Math.max(data.revenue,data.cost);
+    return `<div class="vc-two">${panel('Экономика предприятия',bar('Выручка',data.revenue,max,fmt(data.revenue))+bar('План затрат',planCost,max,fmt(planCost),'#b29ac5')+bar('Прогноз затрат',data.cost,max,fmt(data.cost),'#cb7165')+bar('Прибыль',data.profit,max,fmt(data.profit),'#65967f'))}${panel('Условия оплаты',issueCard(3,data))}</div>${panel('План поступления денежных средств','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Договор</th><th>Полученный аванс</th><th>При сдаче</th><th>Остаток позже</th><th>Полный расчёт</th></tr></thead><tbody>'+data.rows.map(p=>`<tr><th>${p.name}</th><td>${fmt(p.advance)}</td><td>${fmt(p.receipt)}</td><td>${fmt(p.revenue-p.advance-p.receipt)}</td><td>День ${p.settlement}</td></tr>`).join('')+'</tbody></table></div><p class="vc-muted">Прогноз оплаты по условиям сценария. Аванс — единственное уже полученное поступление.</p>')}`;
+  }
+  const arnoldNotes=[
+    ['Смета подписана, но в договоре появился дополнительный объём.','Отсутствует решение о цене и границах работ.','Согласуйте изменение объёма до начала выполнения.'],
+    ['Потеряно 96 часов доступной мощности.','При дефиците срок сдачи увеличится.','Сравните доплату за ресурс со сдвигом срока.'],
+    ['Обнаружены ошибки в комплекте документации.','Есть риск возврата на приёмке.','Выберите способ закрытия замечаний до сдачи.'],
+    ['Аванс получен, заказчик просит изменить условия оплаты.','Дата полного расчёта может сдвинуться.','Сопоставьте скидку, отсрочку и поэтапный платёж.']
+  ];
+  function showArnold() {
+    const issues=openIssues().filter(issue=>allowed(issue.area));
+    return `<div class="vc-arnold-header"><img src="/assets/owl.webp" alt="" width="45" height="55"><div><h3>Арнольд</h3><p>Помощник по управленческим решениям. Анализирует известные факты модели и готовит действия для подтверждения руководителем.</p></div>${status('По правилам модели')}</div><div class="vc-two">${issues.map(issue=>{const note=arnoldNotes[issue.id];return panel(issue.title,`<dl class="vc-brief"><dt>Факт</dt><dd>${note[0]}</dd><dt>Риск</dt><dd>${note[1]}</dd><dt>Рекомендация</dt><dd>${note[2]}</dd></dl>${btn('Открыть решение',`data-issue="${issue.id}"`)}`)}).join('')||'<p class="vc-empty">Открытых решений по договору А больше нет. Посмотрите итог в кабинете собственника.</p>'}</div>`;
+  }
+  function showHistory(data) {
+    const compare=company({0:1,1:2,2:2,3:1});
+    const max=Math.max(data.profit,planProfit,compare.profit);
+    return `<div class="vc-two">${panel('Ваши действия',state.history.length?'<ol class="vc-history">'+state.history.map(item=>`<li><strong>${escape(item.title)}</strong><span>${escape(item.detail)}</span></li>`).join('')+'</ol>':'<p class="vc-empty">Ни одного действия пока не зафиксировано.</p>')}${panel('Сравнение с исходным планом',bar('Ваш текущий результат',data.profit,max,fmt(data.profit),'#65967f')+bar('Исходный план',planProfit,max,fmt(planProfit),'#b29ac5')+bar('Альтернативный маршрут',compare.profit,max,fmt(compare.profit),'#cb7165')+'<p class="vc-muted">Альтернативный маршрут по договору А: допработы без доплаты, перенос срока, ожидание уточнений и отсрочка.</p>')}</div>`;
+  }
+  function showIntegrations() {
+    return `<div class="vc-integration-flow"><div><strong>Внешние системы</strong><span>1С · Битрикс24 · API / файлы</span></div><span aria-hidden="true">—</span><div><strong>Слой обмена</strong><span>Сопоставление полей · проверка · аудит</span></div><span aria-hidden="true">—</span><div><strong>SOVA Systems</strong><span>Финансы · продажи · ресурсы</span></div></div><p class="vc-muted">Учебные операции выполняются в браузере. Реальные подключения проектируются после проверки конфигураций, API и полномочий клиента.</p><div class="vc-connector-grid">${connectors.map(connector=>panel(connector.name,`<p>${connector.type}</p><div class="vc-note"><span>${connector.scope}</span></div><p>${connector.sample}</p>${status(state.imports[connector.id]?'Учебные данные загружены':'Готов к учебному импорту',state.imports[connector.id]?'good':'neutral')}${state.imports[connector.id]?'':btn('Импортировать учебные данные',`data-import="${connector.id}"`)}`)).join('')}</div><div class="vc-two">${panel('Обмен при внедрении','<p>Согласуем источник и владельца каждого поля, частоту обмена и правила обработки расхождений. Отдельные серверные адаптеры позволяют подключать новые системы.</p>')}${panel('Защита обмена','<p>Отдельная учётная запись с минимальными правами. Ключи хранятся на сервере, обмен по защищённому каналу, повторные записи проверяются по идентификаторам. Ошибки и изменения регистрируются.</p>')}</div>`;
+  }
+  function showSecurity(){
+    return `<div class="vc-two">${panel('Управление правами доступа','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Раздел</th><th>Собственник</th><th>Руководитель проектов</th><th>Продажи</th></tr></thead><tbody>'+sections.map(([id,label])=>'<tr><th>'+label+'</th>'+['owner','project','sales'].map(role=>'<td>'+ (permissions[role].includes(id)?'Доступ':'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="vc-muted">Переключите роль в меню, чтобы увидеть, какие разделы скрываются. Это учебная имитация доступа в браузере.</p>')}${panel('Защита при внедрении','<ul class="vc-security-list"><li><strong>Идентификация</strong><span>Именные аккаунты, MFA и завершение сессий.</span></li><li><strong>Доступ</strong><span>Серверная проверка разрешений и принцип минимальных прав.</span></li><li><strong>Хранение</strong><span>Шифрование при передаче, контроль ключей, хранение секретов на сервере.</span></li><li><strong>Изменения</strong><span>Журнал событий, подтверждение критических действий, резервное копирование и восстановление.</span></li></ul><p class="vc-muted">Выбор инфраструктуры и проверка мер защиты согласуются для конкретного предприятия.</p>')}</div>`;
+  }
+  const views={owner:showOwner,projects:showProjects,people:showPeople,sales:showSales,finance:showFinance,arnold:showArnold,history:showHistory,integrations:showIntegrations,security:showSecurity};
+  function render(focus=false){
+    const data=company();
+    renderNav();
+    const kpis=get('vc-kpis');
+    kpis.hidden=state.role!=='owner';
+    if(state.role==='owner')renderKpis(data);else kpis.replaceChildren();
+    get('vc-view-title').textContent=sections.find(s=>s[0]===state.view)[1];
+    get('vc-content').innerHTML=views[state.view](data);
+    if(focus)get('vc-view-title').focus({preventScroll:true});
+  }
+  function navigate(view){
+    if(!views[view]||!allowed(view))return;
+    state.view=view;state.activeIssue=null;state.pending=null;render(true);
+  }
+  function openIssue(index) {
+    if(!events[index]||!allowed(workspaces[index]))return;
+    state.view=workspaces[index];state.project='modern';state.activeIssue=index;state.pending=null;render();
+    const card=root.querySelector('.vc-issue.expanded');
+    if(card){card.scrollIntoView({behavior:'smooth',block:'nearest'});card.querySelector('button').focus({preventScroll:true});}
+  }
+  root.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(!button||!root.contains(button))return;
+    const d=button.dataset;
+    if(d.view){navigate(d.view);return;}
+    if(d.project&&allowed('projects')){state.project=d.project;state.view='projects';state.activeIssue=null;state.pending=null;render(true);return;}
+    if(d.issue!==undefined){openIssue(Number(d.issue));return;}
+    if(d.issueInline!==undefined&&allowed(workspaces[Number(d.issueInline)])){
+      const index=Number(d.issueInline);
+      state.activeIssue=state.activeIssue===index?null:index;state.pending=null;render();return;
     }
-    get('sim-history').innerHTML = choices.map((decision,i) => `<li><strong>${events[i].name}</strong><span>${events[i].choices[decision].title}</span></li>`).join('') || '<li>Пока решений нет</li>';
-    if (done) {
-      const passive = derive([1,2,2,1], false);
-      const maxProfit = Math.max(state.profit,passive.profit,baseline.profit);
-      get('sim-result-chart').innerHTML = '<h3>Прогноз прибыли по трём маршрутам</h3>' +
-        bar('Ваши решения',state.profit,maxProfit,fmt(state.profit),'#70a489')+
-        bar('Альтернативный маршрут',passive.profit,maxProfit,fmt(passive.profit),'#ca7366')+
-        bar('Изначальный план',baseline.profit,maxProfit,fmt(baseline.profit),'#bca6c2');
-      const compare = [
-        ['Прогноз прибыли',fmt(state.profit),fmt(passive.profit),fmt(baseline.profit)],
-        ['Маржа',decimals.format(state.margin)+'%',decimals.format(passive.margin)+'%', '28%'],
-        ['Сдача',state.days+' дн.',passive.days+' дн.','20 дн.'],
-        ['Полное поступление денег', 'День '+state.settlement,'День '+passive.settlement,'День 30']
-      ];
-      get('sim-compare').innerHTML = '<table><thead><tr><th>Показатель</th><th>Ваши решения</th><th>Альтернативный маршрут*</th><th>Изначальный план</th></tr></thead><tbody>'+compare.map(row=>'<tr>'+row.map((cell,i)=>i===0?'<th>'+cell+'</th>':'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
-      get('sim-finish-text').textContent = 'Вы завершили цикл управления. Прогноз прибыли '+fmt(state.profit)+', сдача на '+state.days+'-й рабочий день. Сравните результат с исходным планом и альтернативным маршрутом.';
+    if(d.choice!==undefined){
+      state.pending=Number(d.choice);
+      const card=button.closest('.vc-issue');
+      card.querySelectorAll('[data-choice]').forEach(choice=>{const selected=choice===button;choice.classList.toggle('selected',selected);choice.setAttribute('aria-pressed',String(selected));});
+      card.querySelector('#vc-confirm').disabled=false;
       return;
     }
-    const event = events[index];
-    get('sim-source').textContent = event.source;
-    get('sim-title').textContent = event.title;
-    get('sim-description').textContent = event.description;
-    get('sim-facts').innerHTML = event.data.map(([label,value])=>`<div><span>${label}</span><strong>${value}</strong></div>`).join('');
-    get('sim-options').innerHTML = event.choices.map((choice,i) => `<button type="button" class="sim-choice" data-choice="${i}" aria-pressed="${pending===i}"><span class="choice-dot" aria-hidden="true"></span><span><strong>${choice.title}</strong><small>${choice.detail}</small></span></button>`).join('');
-    get('sim-confirm').disabled = pending===null;
-    show(get('sim-choice-preview'),false);
-  }
+    if(button.id==='vc-confirm'){
+      if(state.activeIssue===null||state.pending===null||!allowed(workspaces[state.activeIssue]))return;
+      const index=state.activeIssue;
+      const before=company();
+      state.decisions[index]=state.pending;
+      const after=company();
+      const choice=events[index].choices[state.pending];
+      state.history.unshift({title:choice.title,detail:'Договор А · изменение прибыли '+signed(after.profit-before.profit)+' · срок '+signedDays(after.modern.days-before.modern.days)});
+      state.pending=null;state.activeIssue=null;render();
+      get('vc-notice').textContent='Решение применено. Прогноз компании обновлён.';
+      return;
+    }
+    if(d.lead&&allowed('sales')){
+      const deal=allDeals().find(x=>x.id===d.lead);
+      if(!deal||state.sales[deal.id])return;
+      state.sales[deal.id]=true;state.history.unshift({title:deal.action,detail:deal.name+' · потенциальная выручка без изменений'});render();get('vc-notice').textContent='Следующий контакт запланирован.';return;
+    }
+    if(d.task&&allowed('projects')){
+      if(d.task==='service'&&!state.serviceReady){state.serviceReady=true;state.history.unshift({title:'Акт подготовлен',detail:'Договор Б · ждёт согласования заказчика'});}
+      if(d.task==='design'&&!state.designReady){state.designReady=true;state.history.unshift({title:'Проверка назначена',detail:'Договор В · внутренняя контрольная точка'});}
+      render();get('vc-notice').textContent='Контрольная точка обновлена.';return;
+    }
+    if(d.import&&allowed('integrations')){
+      const connector=connectors.find(c=>c.id===d.import);
+      if(!connector||state.imports[connector.id])return;
+      state.imports[connector.id]=true;state.history.unshift({title:'Импорт из '+connector.name,detail:connector.sample+' Учебная запись.'});
+      render();get('vc-notice').textContent='Учебная запись импортирована. Связанные показатели обновлены.';return;
+    }
+    if(button.id==='vc-reset'){
 
-  get('sim-options').addEventListener('click', event => {
-    const button = event.target.closest('[data-choice]');
-    if (!button) return;
-    pending = Number(button.dataset.choice);
-    for (const choice of get('sim-options').querySelectorAll('[data-choice]')) choice.setAttribute('aria-pressed', String(choice===button));
-    get('sim-confirm').disabled = false;
-    const base = derive(choices);
-    const next = derive([...choices,pending], false);
-    get('sim-choice-preview').textContent = 'Если применить: прибыль ' + signed(next.profit-base.profit) + ' · сдача на ' + next.days + '-й день.';
-    show(get('sim-choice-preview'),true);
+      Object.assign(state,{view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner'});
+      get('vc-role').value='owner';
+      render(true);get('vc-notice').textContent='Учебная компания возвращена к исходным данным.';
+    }
   });
-  get('sim-confirm').addEventListener('click', () => {
-    if (pending===null || choices.length>=events.length) return;
-    const index = choices.length;
-    const before = derive(choices);
-    const choice = events[index].choices[pending];
-    choices.push(pending);
-    const after = derive(choices,false);
-    feedback = { title: choice.title, text: choice.feedback + ' Изменение прибыли: '+signed(after.profit-before.profit)+'. Срок на этом шаге: '+after.days+' раб. дн.' };
-    pending = null;
-    render();
-    get('sim-feedback').focus();
+  get('vc-role').addEventListener('change',event=>{
+    state.role=event.target.value;
+    state.activeIssue=null;state.pending=null;
+    if(!allowed(state.view))state.view=state.role==='sales'?'sales':state.role==='project'?'projects':'owner';
+    render(true);get('vc-notice').textContent='Представление изменено в соответствии с учебной ролью.';
   });
-  function back() {
-    if (!choices.length) return;
-    choices.pop(); pending=null; feedback=null; render(); get('sim-title').focus();
-  }
-  get('sim-back').addEventListener('click', back);
-  get('sim-finish-back').addEventListener('click', back);
-  function reset() { choices=[]; pending=null; feedback=null; render(); get('sim-title').focus(); }
-  get('sim-reset').addEventListener('click', reset);
-  get('sim-retry').addEventListener('click', reset);
+  const anchorViews={dashboard:'owner',economics:'projects',people:'people',process:'projects',finance:'finance',sales:'sales',arnold:'arnold',integrations:'integrations',security:'security'};
+  const initialView=anchorViews[location.hash.slice(1)];
+  if(initialView)state.view=initialView;
+  window.addEventListener('hashchange',()=>{const next=anchorViews[location.hash.slice(1)];if(next)navigate(next);});
   render();
 })();
