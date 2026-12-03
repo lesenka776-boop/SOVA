@@ -69,7 +69,8 @@ if (request) {
   const selected = params.has('digital') ? 'digital-' + params.get('digital') : params.get('service');
   const service = document.getElementById('service');
   if (Array.from(service.options).some(option => option.value === selected)) service.value = selected;
-  const config = (params.get('config') || '').slice(0, 360);
+  let config = (params.get('config') || '').slice(0, 360);
+  if(params.get('assessment')==='1'){try{const data=JSON.parse(sessionStorage.getItem('sova-assessment')||'null');if(data?.service===selected)config=String(data.config||'').slice(0,360);sessionStorage.removeItem('sova-assessment');}catch{}}
   request.elements.configuration.value = config;
   document.getElementById('request-config').textContent = config;
   service.addEventListener('change', () => {
