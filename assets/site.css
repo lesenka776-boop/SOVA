@@ -34,3 +34,6 @@ form button:disabled{opacity:.65;cursor:wait}
 .internal-cover a{display:block}
 .internal-cover img{aspect-ratio:16/10;object-fit:contain;object-position:center;background:#e8edf1}
 .case-status{pointer-events:none}
+.internal-cover img{aspect-ratio:1360/850;object-fit:contain}
+.case-status{position:static;background:#e8edf1;color:#38475a;display:block;padding:7px 12px;font-weight:600;font-size:.78rem}
+.screen-features{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0 0 13px}.screen-features li{padding:6px 8px;border:1px solid #d8b8b6;border-radius:3px;font-size:.83rem;color:#713c50;background:#f8e9df}
