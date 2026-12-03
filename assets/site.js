@@ -132,3 +132,27 @@ try {
 } catch {
   analytics.hidden = true;
 }
+
+
+const roleExplorer = document.getElementById('role-explorer');
+if (roleExplorer) {
+  const links = [...roleExplorer.querySelectorAll('.role-nav a')];
+  const cards = [...roleExplorer.querySelectorAll('.role-card')];
+  function selectRole(hash) {
+    const target = cards.find(card => '#' + card.id === hash) || cards[0];
+    cards.forEach(card => { card.hidden = card !== target; });
+    links.forEach(link => {
+      if (link.hash === '#' + target.id) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  roleExplorer.querySelector('.role-nav').addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (!link) return;
+    event.preventDefault();
+    history.replaceState(null, '', link.hash);
+    selectRole(link.hash);
+  });
+  window.addEventListener('hashchange', () => selectRole(location.hash));
+  selectRole(location.hash);
+}

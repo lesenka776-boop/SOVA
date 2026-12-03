@@ -82,7 +82,7 @@
     ['owner','Кабинет собственника'],['projects','Проекты'],['people','Команда'],['staffing','Кадровый учёт'],['hr','HR и адаптация'],['sales','Продажи'],['finance','Финансы'],['arnold','Арнольд'],['history','Журнал решений'],['integrations','Интеграции'],['security','Безопасность']
   ];
   const workspaces = ['projects','people','projects','finance'];
-  const state = {view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,hrVacancy:false,hrInterview:false,hrOnboard:false};
+  const state = {view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,hrVacancy:false,hrInterview:false,hrOnboard:false,projectProgress:{modern:2,service:3,design:1},projectActual:{modern:{},service:{},design:{}}};
   const connectors = [
     {id:'accounting',name:'1С',type:'HTTP-сервисы / OData',scope:'Финансовые документы · чтение',sample:'Дополнительная подтверждённая затрата по договору Б: 85 000 ₽.'},
     {id:'crm',name:'Битрикс24',type:'REST API',scope:'CRM · чтение',sample:'Новое коммерческое предложение: профилактика оборудования · 650 000 ₽.'},
@@ -114,7 +114,7 @@
     if(state.imports.other) record.capacity+=24;
     if(state.leave==='approve') record.capacity-=24;
     const gap=Math.max(0,record.hours-record.capacity);
-    const days=20+record.wait+Math.ceil(gap/dailyCapacity);
+    const days=scheduleRows('modern',gap,record.wait).at(-1).forecastEnd;
     const balance=Math.max(0,record.revenue-advance);
     return {...record,days,gap,profit:record.revenue-record.cost,margin:(record.revenue-record.cost)/record.revenue*100,
       settlement:days+record.paymentDays,receipt:Math.round(balance*record.immediateShare)};
@@ -181,14 +181,120 @@
     }).join(''):'';
     return `<article class="vc-issue ${current?'expanded':''}"><div class="vc-issue-head"><div>${status(chosen===undefined?'Требует решения':'Решение принято',chosen===undefined?'warn':'good')}<h4>${escape(event.title)}</h4><p>${escape(chosen===undefined?event.description:event.choices[chosen].feedback)}</p></div>${btn(current?'Свернуть':chosen===undefined?'Рассмотреть':'Изменить',`data-issue-inline="${index}"`,'vc-button compact')}</div>${current?`<div class="vc-facts">${event.data.map(([label,value])=>`<div><small>${escape(label)}</small><strong>${escape(value)}</strong></div>`).join('')}</div><div class="vc-choices" role="group" aria-label="Варианты решения">${options}</div><div class="vc-apply">${btn('Применить решение','id="vc-confirm"'+(state.pending===null?' disabled':''))}</div>`:''}</article>`;
   }
+  const stagePlans={
+    modern:[
+      ['Подготовка',1,3,'Руководитель проекта'],
+      ['Проектные решения',4,7,'Инженер проекта'],
+      ['Монтаж',8,14,'Руководитель работ'],
+      ['Проверка документации',15,18,'Ответственный за качество'],
+      ['Сдача и акт',19,20,'Руководитель проекта']
+    ],
+    service:[
+      ['Приём заявки',1,2,'Руководитель проекта'],
+      ['Подготовка выезда',3,5,'Координатор'],
+      ['Сервисные работы',6,12,'Инженер'],
+      ['Акт и отчёт',13,15,'Руководитель проекта']
+    ],
+    design:[
+      ['Исходные данные',1,5,'Руководитель проекта'],
+      ['Проектирование',6,15,'Инженер проекта'],
+      ['Внутренняя проверка',16,20,'Проверяющий'],
+      ['Передача документации',21,25,'Руководитель проекта']
+    ]
+  };
+  const initialWorkday={modern:12,service:14,design:10};
+  function scheduleRows(id,gap=0,wait=0) {
+    const delay=id==='modern'?Math.ceil(gap/dailyCapacity):0;
+    let previousEnd=0;
+    return stagePlans[id].map(([name,start,end,owner],i)=>{
+      let forecastStart=start,forecastEnd=end;
+      if(id==='modern'){
+        if(i===2)forecastEnd+=delay;
+        if(i===3){forecastStart+=delay;forecastEnd+=delay+wait;}
+        if(i===4){forecastStart+=delay+wait;forecastEnd+=delay+wait;}
+      }
+      const actual=state.projectActual[id][i];
+      if(actual){forecastStart=actual.start;forecastEnd=actual.end;}
+      else{
+        const duration=forecastEnd-forecastStart+1;
+        forecastStart=Math.max(previousEnd+1,forecastStart);
+        forecastEnd=forecastStart+duration-1;
+      }
+      previousEnd=forecastEnd;
+      return {name,start,end,forecastStart,forecastEnd,owner,status:i<state.projectProgress[id]?'done':i===state.projectProgress[id]?'active':'future'};
+    });
+  }
+  function projectSchedule(project) {
+    const index=state.projectProgress[project.id];
+    const rows=scheduleRows(project.id,project.gap,project.wait||0);
+    const current=rows[index];
+    const today=Math.max(initialWorkday[project.id],index>0?rows[index-1].forecastEnd+(current?1:0):1);
+    return {rows,index,current,today,total:rows.length,progress:Math.round(index/rows.length*100)};
+  }
+  function projectStatus(project,schedule) {
+    if(schedule.index===schedule.total)return status('Этапы завершены','good');
+    if(project.days>stagePlans[project.id].at(-1)[2])return status('Риск срока','warn');
+    return status('В работе');
+  }
+  function projectOverview(data) {
+    return '<div class="po-portfolio">'+data.rows.map(p=>{
+      const sch=projectSchedule(p),isSelected=state.project===p.id;
+      return `<button type="button" class="po-project ${isSelected?'selected':''}" data-project="${p.id}" aria-pressed="${isSelected}"><span>${p.client} ${projectStatus(p,sch)}</span><strong>${p.name}</strong><small>${sch.current?sch.current.name:'Все этапы завершены'}</small><div class="po-progress"><i style="--size:${sch.progress}%"></i></div><div class="po-project-meta"><span>${sch.index} из ${sch.total} этапов</span><span>Сдача: день ${p.days}</span></div></button>`;
+    }).join('')+'</div>';
+  }
+  function gantt(project,schedule) {
+    const horizon=Math.max(project.days,...schedule.rows.map(x=>x.forecastEnd),schedule.today);
+    const left=day=>(day-1)/horizon*100;
+    const width=(start,end)=>(end-start+1)/horizon*100;
+    const ticks=Array.from({length:Math.ceil(horizon/5)},(_,i)=>1+i*5);
+    if(!ticks.includes(horizon))ticks.push(horizon);
+    return `<div class="po-gantt-scroll"><div class="po-gantt"><div class="po-gantt-label">Этап</div><div class="po-gantt-axis">${ticks.map(day=>`<span style="left:${Math.min(96,left(day))}%">${day}</span>`).join('')}</div>
+    ${schedule.rows.map(row=>`<div class="po-gantt-name"><strong>${row.name}</strong><small>${row.owner}</small></div><div class="po-gantt-track"><i class="po-today" style="left:${left(schedule.today)}%"></i><i class="po-plan" style="left:${left(row.start)}%;width:${width(row.start,row.end)}%" title="План: день ${row.start}–${row.end}"></i><i class="po-forecast ${row.status}" style="left:${left(row.forecastStart)}%;width:${width(row.forecastStart,row.forecastEnd)}%" title="Прогноз: день ${row.forecastStart}–${row.forecastEnd}"></i></div>`).join('')}</div></div><div class="po-legend"><span><i class="plan"></i>План</span><span><i class="done"></i>Выполнено</span><span><i class="active"></i>Текущий этап</span><span><i class="future"></i>Впереди</span><span><i class="today"></i>День ${schedule.today}</span></div>`;
+  }
+  function stageBlockers(project,schedule) {
+    if(!schedule.current)return [];
+    if(project.id==='modern'){
+      const requirements=schedule.index===2?[0,1]:schedule.index===3?[2]:[];
+      return requirements.filter(i=>!Object.hasOwn(state.decisions,i)).map(i=>events[i].name);
+    }
+    if(project.id==='service'&&schedule.index===3&&!state.serviceReady)return ['Подготовить акт'];
+    if(project.id==='design'&&schedule.index===1&&!state.designReady)return ['Назначить внутреннюю проверку'];
+    return [];
+  }
+  function stageList(project,schedule) {
+    const blockers=stageBlockers(project,schedule);
+    const milestones=schedule.rows.map((row,i)=>`<li class="${row.status}"><span class="po-stage-dot">${row.status==='done'?'✓':i+1}</span><div><strong>${row.name}</strong><small>${row.owner}</small></div><div><span>Дни ${row.forecastStart}–${row.forecastEnd}</span><small>${row.status==='done'?'Завершён':row.status==='active'?'В работе':'Запланирован'}</small></div></li>`).join('');
+    return '<ol class="po-stages">'+milestones+'</ol>'+(schedule.current?`<div class="po-stage-action">${blockers.length?'<p class="vc-muted">Перед закрытием этапа: '+blockers.join(', ')+'.</p>':''}${btn('Отметить этап выполненным','data-complete-stage="'+project.id+'"'+(blockers.length?' disabled':''))}</div>`:'<p class="vc-muted">Все контрольные этапы выполнены.</p>');
+  }
+  function projectRisks(project,data) {
+    const risks=[];
+    if(project.id==='modern'){
+      events.forEach((event,index)=>{
+        const resolved=Object.hasOwn(state.decisions,index);
+        risks.push({title:event.name,detail:resolved?event.choices[state.decisions[index]].title:event.title,tone:resolved?'good':'warn',tag:resolved?'Решение принято':'Открыт',action:btn(resolved?'Изменить':'Рассмотреть',`data-issue="${index}"`,'vc-button compact')});
+      });
+      if(project.gap)risks.push({title:'Дефицит ресурса',detail:project.gap+' ч · прогноз сдачи '+project.days+'-й день',tone:'warn',tag:'Влияние на срок',action:btn('К ресурсам','data-view="people"','vc-button compact')});
+    }else if(project.id==='service'){
+      risks.push({title:'Согласование акта',detail:state.serviceReady?'Акт подготовлен и ждёт согласования':'Акт необходимо подготовить',tone:state.serviceReady?'neutral':'warn',tag:state.serviceReady?'В работе':'Открыт',action:state.serviceReady?'':btn('Подготовить акт','data-task="service"','vc-button compact')});
+      const plan=projects.find(p=>p.id===project.id).cost;
+      if(project.cost>plan)risks.push({title:'Превышение бюджета',detail:'Прогноз +' +fmt(project.cost-plan)+' к плану',tone:'warn',tag:'Влияние на прибыль',action:allowed('finance')?btn('К финансам','data-view="finance"','vc-button compact'):''});
+    }else{
+      risks.push({title:'Внутренняя проверка комплекта',detail:state.designReady?'Проверка назначена':'Проверяющий ещё не назначен',tone:state.designReady?'good':'warn',tag:state.designReady?'Назначена':'Открыт',action:state.designReady?'':btn('Назначить проверку','data-task="design"','vc-button compact')});
+    }
+    return '<div class="po-risks">'+risks.map(r=>`<article><div>${status(r.tag,r.tone)}<h4>${escape(r.title)}</h4><p>${escape(r.detail)}</p></div>${r.action}</article>`).join('')+'</div>';
+  }
   function showProjects(data) {
     const selected=data.rows.find(p=>p.id===state.project)||data.modern;
-    const max=Math.max(selected.revenue,selected.cost);
-    const details=`<div class="vc-kpis vc-project-kpis">${kpi('Договорная выручка',fmt(selected.revenue),'Согласованный объём')}${kpi('Прогноз затрат',fmt(selected.cost),'С учётом решений')}${kpi('Сдача','День '+selected.days,selected.stage)}</div><div class="vc-two">${panel('Экономика',bar('Выручка',selected.revenue,max,fmt(selected.revenue))+bar('Затраты',selected.cost,max,fmt(selected.cost),'#cb7165')+bar('Прибыль',selected.profit,max,fmt(selected.profit),'#65967f'))}${panel('Ресурс',bar('Потребность',selected.hours,Math.max(selected.hours,selected.capacity),selected.hours+' ч')+bar('Доступность',selected.capacity,Math.max(selected.hours,selected.capacity),selected.capacity+' ч','#65967f'))}</div>`;
-    const body=selected.id==='modern'?[0,2].map(i=>issueCard(i,data)).join(''):
-      selected.id==='service'?panel('Контрольная точка',`<p>Работы завершены. Необходимо подготовить акт и передать его на согласование заказчику.</p>${state.serviceReady?status('Акт подготовлен','good'):btn('Подготовить акт','data-task="service"')}`):
-      panel('Контрольная точка',`<p>Техническое задание получено. Назначьте внутреннюю проверку комплекта перед отправкой.</p>${state.designReady?status('Проверка назначена','good'):btn('Назначить проверку','data-task="design"')}`);
-    return panel('Договоры',projectTable(data))+`<section class="vc-panel"><div class="vc-panel-header"><div><small class="vc-muted">${selected.client}</small><h3>${escape(selected.name)}</h3></div>${status(selected.stage)}</div>${details}${body}</section>`;
+    const schedule=projectSchedule(selected);
+    const base=projects.find(p=>p.id===selected.id);
+    const variance=selected.cost-base.cost;
+    const delay=selected.days-base.days;
+    const max=Math.max(selected.revenue,selected.cost,base.cost);
+    const current=schedule.current;
+    const next=schedule.rows[schedule.index+1];
+    const activeIssue=state.activeIssue!==null&&selected.id==='modern'&&[0,2].includes(state.activeIssue)?issueCard(state.activeIssue,data):'';
+    const overview=`<div class="po-summary">${kpi('Договорная выручка',fmt(selected.revenue),selected.client)}${kpi('Прогноз прибыли',fmt(selected.profit),percent(selected.margin)+' маржа')}${kpi('Прогноз сдачи','День '+selected.days,delay?'+'+delay+' дн. к плану':'По плану',delay?'negative':'positive')}${kpi('Готовность по этапам',schedule.index+' / '+schedule.total,current?current.name:'Завершены')}</div>`;
+    return projectOverview(data)+`<section class="vc-panel po-office"><div class="vc-panel-header"><div><small class="vc-muted">${selected.client}</small><h3>${escape(selected.name)}</h3></div>${projectStatus(selected,schedule)}</div>${overview}<div class="po-now"><div><span>Сейчас</span><strong>${current?current.name:'Все этапы завершены'}</strong><small>${current?current.owner:'Контроль оплаты в финансах'}</small></div><div><span>Следом</span><strong>${next?next.name:current?'Завершение работ':'—'}</strong><small>${next?'Начало: день '+next.forecastStart:''}</small></div><div><span>Контроль</span><strong>День ${schedule.today}</strong><small>Учебный календарь</small></div></div>${panel('Календарный план · рабочие дни',gantt(selected,schedule))}<div class="vc-two">${panel('Контрольные этапы',stageList(selected,schedule))}${panel('Риски и решения',projectRisks(selected,data))}</div>${activeIssue?panel('Управленческое решение',activeIssue):''}<div class="vc-two">${panel('План и прогноз экономики',bar('Выручка',selected.revenue,max,fmt(selected.revenue))+bar('Бюджет',base.cost,max,fmt(base.cost),'#b29ac5')+bar('Прогноз затрат',selected.cost,max,fmt(selected.cost),'#cb7165')+bar('Прибыль',selected.profit,max,fmt(selected.profit),'#65967f')+status(variance?'Изменение затрат '+signed(variance):'Бюджет без изменений',variance>0?'warn':'good'))}${panel('Ресурс и сроки',bar('Потребность',selected.hours,Math.max(selected.hours,selected.capacity),selected.hours+' ч')+bar('Доступно',selected.capacity,Math.max(selected.hours,selected.capacity),selected.capacity+' ч','#65967f')+status(selected.gap?'Дефицит '+selected.gap+' ч':'Резерв '+(selected.capacity-selected.hours)+' ч',selected.gap?'warn':'good'))}</div><p class="vc-muted">Этапы и рабочие дни условные. Принятые решения корректируют прогноз. Закрытие этапа фиксируется отдельно после выполнения и решения обязательных вопросов.</p></section>`;
   }
   function showPeople(data) {
     const max=Math.max(...data.rows.flatMap(p=>[p.hours,p.capacity]));
@@ -290,6 +396,16 @@
       if(!deal||state.sales[deal.id])return;
       state.sales[deal.id]=true;state.history.unshift({title:deal.action,detail:deal.name+' · потенциальная выручка без изменений'});render();get('vc-notice').textContent='Следующий контакт запланирован.';return;
     }
+    if(d.completeStage&&allowed('projects')){
+      const project=company().rows.find(p=>p.id===d.completeStage);
+      if(!project)return;
+      const schedule=projectSchedule(project);
+      if(!schedule.current||stageBlockers(project,schedule).length)return;
+      state.projectActual[project.id][schedule.index]={start:schedule.current.forecastStart,end:schedule.current.forecastEnd};
+      state.projectProgress[project.id]++;
+      state.history.unshift({title:'Этап завершён: '+schedule.current.name,detail:project.name+' · день '+schedule.current.forecastEnd});
+      render();get('vc-notice').textContent='Этап отмечен выполненным. Календарный план обновлён.';return;
+    }
     if(d.task&&allowed('projects')){
       if(d.task==='service'&&!state.serviceReady){state.serviceReady=true;state.history.unshift({title:'Акт подготовлен',detail:'Договор Б · ждёт согласования заказчика'});}
       if(d.task==='design'&&!state.designReady){state.designReady=true;state.history.unshift({title:'Проверка назначена',detail:'Договор В · внутренняя контрольная точка'});}
@@ -313,7 +429,7 @@
     }
     if(button.id==='vc-reset'){
 
-      Object.assign(state,{view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,hrVacancy:false,hrInterview:false,hrOnboard:false});
+      Object.assign(state,{view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,hrVacancy:false,hrInterview:false,hrOnboard:false,projectProgress:{modern:2,service:3,design:1},projectActual:{modern:{},service:{},design:{}}});
       get('vc-role').value='owner';
       render(true);get('vc-notice').textContent='Учебная компания возвращена к исходным данным.';
     }
