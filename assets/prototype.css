@@ -1,3 +1,65 @@
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 Arial,sans-serif;background:var(--bg);color:var(--ink)}a{color:inherit}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9473e9;outline-offset:3px}.demo-strip{padding:9px 5%;display:flex;justify-content:space-between;gap:12px;background:#241624;color:#fff;font-size:12px}.demo-strip a{font-weight:bold}.layout{max-width:1180px;width:92%;margin:auto}.mast{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 0;border-bottom:1px solid var(--line)}.logo{font-family:Georgia,serif;font-size:32px;letter-spacing:-1px;font-weight:bold}.mast nav{display:flex;gap:18px;flex-wrap:wrap}.mast nav a{text-decoration:none;font-size:13px}.mast small{color:var(--muted)}.hero{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center;padding:36px 0}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;color:var(--muted)}h1,h2,h3,p{margin:0 0 12px}h1{font:400 clamp(36px,5vw,66px)/1.03 Georgia,serif;letter-spacing:-2px}h2{font:400 30px/1.1 Georgia,serif}h3{font-size:17px}p{color:var(--muted)}.pill{display:inline-block;padding:5px 10px;border:1px solid var(--line);border-radius:30px;font-size:12px}.btn,button.primary{display:inline-flex;justify-content:center;align-items:center;padding:12px 18px;border:1px solid var(--accent);background:var(--accent);color:var(--on);font-weight:bold;border-radius:4px;text-decoration:none}.card{padding:20px;background:var(--card);border:1px solid var(--line);border-radius:8px;min-width:0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.section{padding:24px 0;border-top:1px solid var(--line)}.sectionhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}.sectionhead h2{margin:0}.small{font-size:12px;color:var(--muted)}.row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:13px 0}.row:last-child{border-bottom:0}.row strong{font-size:15px}.row small{display:block;color:var(--muted)}.price{font-weight:bold;white-space:nowrap}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:15px 0}.tabs button,.choice{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:4px}.tabs button[aria-pressed=true],.choice[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}.booking{display:grid;gap:12px}.booking label{display:grid;gap:5px;font-size:13px;font-weight:bold}.booking select,.booking input{width:100%;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px}.status{padding:12px;border-radius:4px;background:var(--bg);color:var(--ink);font-size:13px;min-height:43px}.product-art{height:120px;display:grid;place-items:center;background:var(--tile);border-radius:5px;margin-bottom:12px;overflow:hidden}.product-art svg{width:130px;height:100px}.product-name{display:flex;justify-content:space-between;gap:8px}.product-name h3{margin:0}.cart{position:sticky;top:10px;align-self:start}.shop-grid{display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start}.shop-grid .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cart-items{min-height:50px}.cart .row button{background:transparent;border:1px solid var(--line);border-radius:4px;color:var(--ink)}.full{width:100%}.foot{border-top:1px solid var(--line);padding:24px 0;display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted)}.brand-mark{display:grid;place-items:center;min-height:230px;background:#263f37;color:#f9edda}.brand-mark span{font:44px Georgia,serif;letter-spacing:10px}.brand-mark svg{width:74px;height:74px}.swatch{height:90px;border-radius:5px;margin-bottom:10px}.brand-sample{display:flex;gap:15px;flex-wrap:wrap}.brand-sample div{flex:1;min-width:130px;padding:18px;background:var(--card);border:1px solid var(--line)}[hidden]{display:none!important}@media(max-width:760px){.hero,.shop-grid{grid-template-columns:1fr;gap:18px}.hero{padding:24px 0}.mast{flex-wrap:wrap}.mast nav{gap:10px}.grid{grid-template-columns:1fr 1fr}.cart{position:static}.demo-strip{flex-wrap:wrap}}@media(max-width:420px){.grid,.shop-grid .grid{grid-template-columns:1fr}.sectionhead,.foot{align-items:start;flex-direction:column}.card{padding:15px}.logo{font-size:27px}}
 #checkout:disabled{opacity:.5;cursor:not-allowed}.coffee .logo{font-family:Arial,sans-serif;font-size:23px;letter-spacing:.08em}.coffee h1{font-family:Arial,sans-serif;font-weight:800;font-size:clamp(34px,4vw,58px);letter-spacing:-.045em}.coffee .product-art{height:104px;background:#efe3cd}.coffee .card{border-radius:3px}.coffee .shop-grid .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bakery .logo{letter-spacing:.13em;font-size:23px}.bakery h1{color:#794052}.bakery .product-art{height:145px;background:#f6e3de}.bakery .card{border-radius:14px}.bakery .primary{border-radius:22px}.bakery .tabs button{border-radius:20px}.aura .hero{background:linear-gradient(90deg,#f8f4ee,#eee3d9);padding:32px;border-radius:4px;margin-top:22px}.aura .booking{box-shadow:0 12px 30px #59413015}.fleur .logo{letter-spacing:.14em}.fleur .brand-mark{min-height:270px;gap:8px;padding:30px}.fleur .brand-sample div{min-height:125px;display:grid;place-content:center;text-align:center}.fleur #palette-status{font-size:12px}@media(max-width:420px){.coffee .shop-grid .grid{grid-template-columns:1fr}.aura .hero{padding:15px}}
 .fulfillment{display:grid;gap:5px;margin:12px 0;font-size:13px;font-weight:bold}.fulfillment select{padding:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;width:100%}
+
+/* Editorial art direction for independent brands. */
+.demo-strip{background:#262326;font-size:11px;letter-spacing:.04em;padding:7px 4%}
+.mast{padding:16px 0;min-height:74px;align-items:center}
+.mast nav{margin-left:auto;gap:25px}
+.mast nav a{font-size:14px}
+.hero-photo{height:340px;overflow:hidden;border-radius:2px}
+.hero-photo img,.shop-intro>img{display:block;width:100%;height:100%;object-fit:cover}
+.aura{--bg:#f7f4ef;--line:#ddd3c8;--accent:#624638}
+.aura .hero{padding:0;background:transparent;gap:0;grid-template-columns: .9fr 1.1fr;margin:24px 0 35px}
+.aura .hero>div:first-child{padding:30px 28px 30px 0}
+.aura .hero h1{font-size:clamp(42px,5.4vw,76px);line-height:1.02}
+.aura .hero-photo{height:370px}
+.aura-book{display:grid;grid-template-columns: .8fr 1.2fr;gap:34px;align-items:center;padding:30px 0;border-top:1px solid var(--line)}
+.aura .booking{display:grid;grid-template-columns:1fr 1fr;gap:12px;box-shadow:none}
+.booking>span,.booking>h2,.booking>.status,.booking>button{grid-column:1/-1}
+.aura .booking label:first-of-type{grid-column:1/-1}
+.service-card{padding:0 0 18px;overflow:hidden;border:0;background:transparent}
+.service-card img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;margin-bottom:16px}
+.service-card h3,.service-card p,.service-card strong,.service-card .eyebrow{margin-left:4px}
+.shop-intro{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:22px 0 32px;min-height:290px;background:#e8ddc9;overflow:hidden}
+.shop-intro>div{padding:36px 32px;align-self:center}
+.shop-intro>img{max-height:340px;object-position:center}
+.coffee{--bg:#f7f3e9;--accent:#994323;--ink:#33251e}
+.coffee .mast .logo{font-size:25px;font-weight:900;letter-spacing:-.055em}
+.coffee .shop-intro{background:#e8b654;min-height:310px}
+.coffee .shop-intro h1{font-size:clamp(38px,4.5vw,65px);line-height:.98;text-transform:uppercase}
+.coffee .shop-intro p,.coffee .shop-intro .eyebrow{color:#53391c}
+.coffee .shop-intro .btn{background:#322820;border-color:#322820}
+.coffee .product-art,.bakery .product-art{height:176px;padding:0}
+.product-art img{display:block;width:100%;height:100%;object-fit:cover}
+.coffee .shop-grid .card[data-category],.bakery .shop-grid .card[data-category]{padding:0 0 14px;overflow:hidden}
+.shop-grid .card[data-category] .product-name,.shop-grid .card[data-category] p{margin-left:14px;margin-right:14px}
+.shop-grid .card[data-category] button{width:calc(100% - 28px);margin:0 14px}
+.bakery{--bg:#fff9f5;--accent:#9e435c;--ink:#4a2a32}
+.bakery .shop-intro{background:#f1d9d7}
+.bakery .shop-intro h1{font-size:clamp(38px,4.7vw,68px);font-style:italic;letter-spacing:-.06em}
+.bakery .shop-intro>img{object-position:center 45%}
+.bakery .product-art{height:190px}
+.fleur .hero{gap:0;padding:0;margin:24px 0 34px}
+.fleur .hero>div:first-child{padding:30px 32px 30px 0}
+.fleur .hero-photo{height:370px}
+.fleur .hero h1{font-size:clamp(38px,5.5vw,76px)}
+.fleur-collections h2{margin-bottom:20px}
+.editorial-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.editorial-grid figure{margin:0}
+.editorial-grid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.editorial-grid figcaption{padding:14px 0}
+.fleur .fleur-identity{background:#e6e5d9;padding:22px;gap:20px}
+@media(max-width:760px){.mast nav{margin-left:0;gap:12px}.aura .hero,.fleur .hero,.shop-intro,.aura-book{grid-template-columns:1fr}.aura .hero>div:first-child,.fleur .hero>div:first-child{padding:18px 0}.aura .hero-photo,.fleur .hero-photo{height:240px}.shop-intro>div{padding:24px 20px}.shop-intro>img{height:240px}.editorial-grid{gap:12px}.aura .booking{grid-template-columns:1fr 1fr}.shop-grid{gap:14px}.cart{position:static}}
+@media(max-width:420px){.editorial-grid{grid-template-columns:1fr}.aura .booking{grid-template-columns:1fr}.aura .hero h1,.fleur .hero h1{font-size:43px}.shop-intro>img{height:220px}.mast nav a{font-size:12px}}
+/* Fleur has a distinct, full-width magazine composition. */
+.fleur #identity{position:relative;display:grid;grid-template-columns:1fr;min-height:470px;isolation:isolate;overflow:hidden;background:#273e35;color:#fff8e9}
+.fleur #identity .hero-photo{position:absolute;inset:0 0 0 40%;height:auto;z-index:-2}
+.fleur #identity .hero-photo img{object-position:50% 45%}
+.fleur #identity:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#273e35 0%,#273e35 35%,#273e35d9 47%,#273e3500 75%);z-index:-1}
+.fleur #identity>div:first-child{max-width:58%;padding:56px 38px;align-self:center}
+.fleur #identity p{color:#f2e8d7;max-width:34ch}
+.fleur #identity .btn{background:#f4eddd;color:#253d34;border-color:#f4eddd}
+.bakery .shop-intro>img{max-height:none;min-height:100%;object-fit:cover}
+.product-art img{object-position:center 62%}
+@media(max-width:760px){.fleur #identity{min-height:0;display:flex;flex-direction:column}.fleur #identity>div:first-child{max-width:100%;padding:28px 20px}.fleur #identity .hero-photo{position:relative;inset:auto;height:270px;z-index:0}.fleur #identity:after{display:none}.bakery .shop-intro>img{min-height:0;height:260px}}
