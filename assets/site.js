@@ -106,17 +106,38 @@ if (calculator) {
     const base = Number(fields.base.value);
     let [price, days] = plans[base];
     const options = [];
+    const costs = [[fields.base.selectedOptions[0].textContent, price]];
     for (const [name, amount, duration, label] of additions) {
       if (!fields[name].checked) continue;
       price += amount;
       days += duration;
       options.push(label);
+      costs.push([label, amount]);
     }
     if (base === 2 && fields.seo.checked) days -= 1;
     if (fields.urgent.checked) {
+      const normalPrice = price;
       price = Math.round(price * 1.3 / 1000) * 1000;
+      costs.push(['Доплата за срочность', price - normalPrice]);
       days = Math.max(2, Math.round(days * 0.6));
     }
+    const chart = calculator.querySelector('#calc-breakdown');
+    chart.replaceChildren(...costs.map(([label, cost]) => {
+      const row = document.createElement('div');
+      row.className = 'vbar';
+      const name = document.createElement('span');
+      name.textContent = label;
+      const value = document.createElement('strong');
+      value.textContent = rub(cost);
+      const track = document.createElement('div');
+      track.className = 'vtrack';
+      const bar = document.createElement('i');
+      bar.style.setProperty('--value', (cost / price * 100) + '%');
+      bar.style.setProperty('--tone', '#9b77a1');
+      track.append(bar);
+      row.append(name, value, track);
+      return row;
+    }));
     const estimate = rub(price) + ' · ' + days + ' дн.';
     calculator.querySelector('[data-output=price]').textContent = rub(price);
     calculator.querySelector('[data-output=days]').textContent = '≈ ' + days + ' дн.';
