@@ -156,3 +156,18 @@ if (roleExplorer) {
   window.addEventListener('hashchange', () => selectRole(location.hash));
   selectRole(location.hash);
 }
+
+const quickDemo=document.getElementById('quick-demo');
+if(quickDemo){
+  const choices=quickDemo.querySelectorAll('[data-quick]');
+  choices.forEach(choice=>choice.addEventListener('click',()=>{
+    const paid=choice.dataset.quick==='paid';
+    choices.forEach(btn=>btn.setAttribute('aria-pressed',String(btn===choice)));
+    document.getElementById('quick-profit').textContent=paid?'1 514 000 ₽':'1 064 000 ₽';
+    document.getElementById('quick-bar').style.setProperty('--w',paid?'100%':'70.3%');
+    const delta=document.getElementById('quick-delta');
+    delta.textContent=paid?'+114 000 ₽ к плану':'−336 000 ₽ к плану';
+    delta.classList.toggle('quick-positive',paid);
+    document.getElementById('quick-detail').textContent=paid?'При согласованной доплате 450 000 ₽ дополнительные затраты покрыты.':'Компания оплачивает дополнительный объём из своей прибыли.';
+  }));
+}
