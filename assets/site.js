@@ -171,3 +171,22 @@ if(quickDemo){
     document.getElementById('quick-detail').textContent=paid?'При согласованной доплате 450 000 ₽ дополнительные затраты покрыты.':'Компания оплачивает дополнительный объём из своей прибыли.';
   }));
 }
+
+const industryExplorer=document.getElementById('industry-explorer');
+if(industryExplorer){
+  const links=[...industryExplorer.querySelectorAll('.industry-catalog a')];
+  const details=[...document.querySelectorAll('.industry-detail')];
+  function chooseIndustry(hash,scroll=false){
+    const selected=details.find(el=>'#'+el.id===hash)||details[0];
+    details.forEach(el=>el.hidden=el!==selected);
+    links.forEach(a=>{if(a.hash==='#'+selected.id)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});
+    if(scroll)selected.scrollIntoView({behavior:'auto',block:'start'});
+  }
+  industryExplorer.addEventListener('click',event=>{
+    const a=event.target.closest('.industry-catalog a');
+    if(!a||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();history.replaceState(null,'',a.hash);chooseIndustry(a.hash,true);
+  });
+  window.addEventListener('hashchange',()=>chooseIndustry(location.hash,true));
+  chooseIndustry(location.hash,!!location.hash);
+}

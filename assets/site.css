@@ -334,3 +334,18 @@ form button:disabled{opacity:.65;cursor:wait}
 @media(max-width:900px){.home .hero-grid{grid-template-columns:1fr}.pain-grid,.buying-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.buying-bottom{grid-template-columns:1fr}}
 @media(max-width:580px){.pain-grid,.buying-grid{grid-template-columns:1fr}.quick-choices button{font-size:.78rem}.home h1{font-size:clamp(2.5rem,10vw,3.6rem)}}
 .prototype-gallery{gap:22px;align-items:stretch}.prototype-card{overflow:hidden;border:1px solid var(--line);border-radius:9px;background:#fffaf3;display:flex;flex-direction:column;min-width:0}.prototype-card>a{display:block;background:#e9ddd8;border-bottom:1px solid var(--line)}.prototype-card img{display:block;width:100%;height:auto;margin:0}.prototype-copy{padding:22px;display:flex;flex-direction:column;flex:1}.prototype-copy .eyebrow{margin-bottom:7px}.prototype-copy h3{font-size:1.6rem}.prototype-copy p:not(.eyebrow){flex:1;color:var(--muted)}.prototype-copy .button{align-self:start}
+
+/* Sector directory: browse by industry without scrolling through unrelated cases. */
+.industry-jump{padding:24px 0}
+.industry-jump h2{font-size:clamp(1.5rem,2.5vw,2.3rem);margin-bottom:16px}
+.industry-catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.industry-catalog a{display:flex;flex-direction:column;gap:5px;padding:13px 15px;min-width:0}
+.industry-catalog a strong{font-size:.98rem;line-height:1.2}
+.industry-catalog a small{font-weight:400;font-size:.78rem;line-height:1.35;color:#765d68}
+.industry-catalog a[aria-current=true]{background:#38223a;border-color:#38223a;color:#fff5ed}
+.industry-catalog a[aria-current=true] small{color:#e8cfd7}
+.industry-detail{scroll-margin-top:12px;padding:26px 0 40px}
+.industry-detail[hidden]{display:none!important}
+@media(max-width:900px){.industry-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.industry-jump .industry-catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.industry-jump .industry-catalog a{padding:10px 9px}.industry-catalog a strong{font-size:.83rem}.industry-catalog a small{font-size:.72rem}}
+@media(max-width:340px){.industry-jump .industry-catalog{grid-template-columns:1fr}}
