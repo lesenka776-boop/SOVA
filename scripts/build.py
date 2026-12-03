@@ -71,29 +71,23 @@ internal_projects = [
   'Собрали интерфейс с коммерческими предложениями, причинами отказа, подсказками для повторного контакта и статусами.',
   'Менеджер получает карточку для подготовки разговора и может зафиксировать, когда вернуться к сделке.',
   [('Контекст', 'Открыть предложение'), ('Подготовка', 'Уточнить причину отказа'), ('Действие', 'Назначить повторный контакт')]),
- ('Внутренняя разработка', 'Планер выездов на валидацию',
+ ('Внутренняя разработка', 'Планер выездов инженеров',
   'При планировании выезда нужно сопоставить занятость инженеров, время в дороге и работы на объектах.',
   'Собрали календарь выездов с раздельной разметкой дороги, работы на объекте и отсутствий.',
   'Руководитель видит занятость команды на одном экране и может проверить пересечения перед назначением нового выезда.',
   [('Заявка', 'Выбрать объект'), ('Планирование', 'Проверить занятость'), ('График', 'Зафиксировать выезд')]),
 ]
 def internal_cases():
-    parts = ['<div id="internal"><p class="eyebrow">Внутренние разработки</p><h2>Приложения для работы команды</h2><p>Демонстрационные сценарии на условных данных. Нажмите на экран, чтобы рассмотреть детали.</p><div class="internal-grid">']
+    parts = ['<div id="internal"><p class="eyebrow">Внутренние разработки</p><h2>Приложения для работы команды</h2><p>Данные на экранах обезличены.</p><div class="internal-grid">']
     covers = ('staffing', 'arnold', 'sales', 'validation')
-    annotations = (
-        ('Реконструкция экрана', 'Календарь отпусков', 'Проверка пересечений', 'Подтверждение изменения'),
-        ('Реконструкция карточки решения', 'Подтверждённые факты', 'Риски и недостающие данные', 'Готовое действие'),
-        ('Экран прототипа', 'Показатели воронки', 'Карточки старых сделок', 'Подсказка следующего шага'),
-        ('Экран приложения', 'Занятость инженеров', 'Дорога и работа на объекте', 'Отпуска и свободные окна'),
-    )
-    for cover,(status,title,task,solution,result,steps),annotation in zip(covers,internal_projects,annotations):
+    for cover,(status,title,task,solution,result,steps) in zip(covers,internal_projects):
         flow = ''.join(f'<li><span>{label}</span><b>{step}</b></li>' for label,step in steps)
         image = f'case-screen-{cover}.webp'
         with Image.open(Path('assets', image)) as screenshot:
             width, height = screenshot.size
         parts.append(f'''<article class="internal-case">
-        <figure class="internal-cover"><a href="{asset_url(image)}" target="_blank" rel="noopener" aria-label="Открыть экран: {e(title)}"><img src="{asset_url(image)}" width="{width}" height="{height}" loading="lazy" decoding="async" alt="{e(title)} — обезличенный экран"></a><figcaption class="case-status">{annotation[0]}</figcaption></figure>
-        <div class="internal-content"><h3>{title}</h3><ul class="screen-features">{"".join(f"<li>{e(feature)}</li>" for feature in annotation[1:])}</ul><p>{result}</p>
+        <figure class="internal-cover"><a href="{asset_url(image)}" target="_blank" rel="noopener" aria-label="Открыть экран: {e(title)}"><img src="{asset_url(image)}" width="{width}" height="{height}" loading="lazy" decoding="async" alt="{e(title)} — обезличенный экран"></a></figure>
+        <div class="internal-content"><h3>{title}</h3><p>{result}</p>
         <details class="case-details"><summary>Задача и решение</summary>
         <dl class="case-notes"><div><dt>Задача</dt><dd>{task}</dd></div><div><dt>Что сделали</dt><dd>{solution}</dd></div></dl>
         <figure class="workflow"><figcaption>Сценарий работы</figcaption><ol>{flow}</ol></figure>
