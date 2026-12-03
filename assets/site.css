@@ -195,3 +195,32 @@ form button:disabled{opacity:.65;cursor:wait}
 @media(prefers-reduced-motion:reduce){.vc-track i{transition:none}}
 .vc-other-alerts{display:grid;gap:9px;margin-top:12px}.vc-other-alerts:empty{display:none}
 .vc-overview-stack{min-width:0}
+
+.vc-map{grid-template-columns:repeat(3,minmax(0,1fr))}
+.vc-calendar .pending{background:#f6e8ca;color:#7e5b27}
+.vc-hr-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.vc-button.secondary-action{background:#fffdf9;border-color:#b68eaa;color:#66466a}
+.vc-pipeline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0}
+.vc-pipeline div{display:grid;gap:7px;background:#eee3e9;border-top:3px solid #a57ca5;padding:9px;min-width:0}.vc-pipeline span{font-size:.76rem;color:#775e77}.vc-pipeline strong{font-size:.86rem;overflow-wrap:anywhere}
+.vc-hr-checklist{list-style:none;padding:0;display:grid;gap:8px;margin:14px 0}.vc-hr-checklist li{background:#f2e9e9;padding:12px;border-left:3px solid #94739b;font-size:.91rem}
+@media(max-width:1050px){.vc-map{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.role-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 22px}
+.role-nav a{border:1px solid #c5a5ae;padding:9px 13px;border-radius:4px;text-decoration:none;color:#704553;background:#f8ece5;font-size:.9rem;font-weight:650}.role-nav a:hover{background:#ead5da}
+.role-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
+.role-card{background:#fff9f2;border:1px solid #dbbfc3;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;min-width:0;scroll-margin-top:18px}
+.role-owner{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center}
+.role-visual{background:#e8e0e6;padding:12px;min-width:0;display:flex;align-items:center}
+.role-visual a{width:100%;display:block;line-height:0}
+.role-visual img{width:100%;height:auto;object-fit:contain;border:1px solid #cdb3c8;border-radius:4px;display:block}
+.role-copy{padding:clamp(17px,2.5vw,30px);display:flex;flex-direction:column;gap:12px;height:100%}
+.role-copy .eyebrow{margin:0;color:#8b4550}
+.role-copy h3{font-size:clamp(1.4rem,2.2vw,2rem);line-height:1.12;font-weight:500;margin:0;letter-spacing:-.03em}
+.role-stage .stage-name{margin-bottom:4px}.role-stage p{font-size:.94rem;margin:0;line-height:1.45}
+.role-example{background:#eee0df;border-left:3px solid #ac6b72;padding:11px 12px;margin-top:auto}
+.role-example strong{font-size:.83rem;color:#81474f}.role-example p{font-size:.9rem;margin:4px 0 0;line-height:1.4}
+.role-copy>.button{align-self:flex-start}
+.digital-divider{border-bottom:1px solid #d8bcbf;padding-bottom:22px;margin-bottom:30px}
+.digital-divider h2{font-size:clamp(1.8rem,3.2vw,3.2rem);margin-bottom:12px}
+@media(max-width:900px){.role-owner{grid-template-columns:1fr}.role-grid{gap:13px}}
+@media(max-width:620px){.role-grid{grid-template-columns:1fr}.role-nav{gap:6px}.role-nav a{font-size:.82rem;padding:8px 10px}.role-copy{padding:16px}.role-visual{padding:8px}}

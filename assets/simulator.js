@@ -79,10 +79,10 @@
     {id:'lead-b',name:'Сервисный контракт',value:1200000,stage:'Обсуждение условий',issue:'Не выяснены сроки принятия решения',action:'Запланировать уточнение'}
   ];
   const sections = [
-    ['owner','Кабинет собственника'],['projects','Проекты'],['people','Команда'],['sales','Продажи'],['finance','Финансы'],['arnold','Арнольд'],['history','Журнал решений'],['integrations','Интеграции'],['security','Безопасность']
+    ['owner','Кабинет собственника'],['projects','Проекты'],['people','Команда'],['staffing','Кадровый учёт'],['hr','HR и адаптация'],['sales','Продажи'],['finance','Финансы'],['arnold','Арнольд'],['history','Журнал решений'],['integrations','Интеграции'],['security','Безопасность']
   ];
   const workspaces = ['projects','people','projects','finance'];
-  const state = {view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner'};
+  const state = {view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,hrVacancy:false,hrInterview:false,hrOnboard:false};
   const connectors = [
     {id:'accounting',name:'1С',type:'HTTP-сервисы / OData',scope:'Финансовые документы · чтение',sample:'Дополнительная подтверждённая затрата по договору Б: 85 000 ₽.'},
     {id:'crm',name:'Битрикс24',type:'REST API',scope:'CRM · чтение',sample:'Новое коммерческое предложение: профилактика оборудования · 650 000 ₽.'},
@@ -91,6 +91,8 @@
   const permissions = {
     owner: sections.map(([id])=>id),
     project: ['projects','people','arnold','security'],
+    staffing: ['staffing','security'],
+    hr: ['hr','security'],
     sales: ['sales','security']
   };
   const allowed=view=>permissions[state.role].includes(view);
@@ -110,6 +112,7 @@
       if (Object.hasOwn(decisions,index)) apply(record,event.choices[decisions[index]].effect);
     });
     if(state.imports.other) record.capacity+=24;
+    if(state.leave==='approve') record.capacity-=24;
     const gap=Math.max(0,record.hours-record.capacity);
     const days=20+record.wait+Math.ceil(gap/dailyCapacity);
     const balance=Math.max(0,record.revenue-advance);
@@ -140,7 +143,7 @@
     get('vc-nav').innerHTML=sections.filter(([id])=>allowed(id)).map(([id,label])=>`<button type="button" data-view="${id}" class="${state.view===id?'active':''}" ${state.view===id?'aria-current="page"':''}>${label}${id==='arnold'?'<span class="vc-nav-count">'+openIssues().filter(issue=>allowed(issue.area)).length+'</span>':''}</button>`).join('');
   }
   function renderKpis(data) {
-    const risks=openIssues().length+allDeals().filter(deal=>!state.sales[deal.id]).length+(!state.serviceReady?1:0)+(!state.designReady?1:0);
+    const risks=openIssues().length+allDeals().filter(deal=>!state.sales[deal.id]).length+(!state.serviceReady?1:0)+(!state.designReady?1:0)+(state.leave===null?1:0)+(!state.hrVacancy?1:0)+(!state.hrInterview?1:0)+(!state.hrOnboard?1:0);
     get('vc-kpis').innerHTML=[
       kpi('Выручка по договорам',short(data.revenue),signed(data.revenue-planRevenue),data.revenue<planRevenue?'negative':'positive'),
       kpi('Прогноз прибыли',short(data.profit),signed(data.profit-planProfit),data.profit<planProfit?'negative':'positive'),
@@ -162,9 +165,11 @@
       ['projects','Проекты','3 договора',openIssues().filter(i=>i.area==='projects').length+' открытых решения'],
       ['people','Команда',num(data.hours)+' ч работ',data.modern.gap?'Договор А: дефицит '+data.modern.gap+' ч':'Договор А: мощность достаточна'],
       ['sales','Продажи',allDeals().length+' предложения',allDeals().filter(d=>!state.sales[d.id]).length+' без следующего контакта'],
-      ['finance','Финансы',fmt(data.advance)+' получено',Object.hasOwn(state.decisions,3)?'Условия оплаты согласованы':'Условия договора А требуют решения']
+      ['finance','Финансы',fmt(data.advance)+' получено',Object.hasOwn(state.decisions,3)?'Условия оплаты согласованы':'Условия договора А требуют решения'],
+      ['staffing','Кадры',state.leave===null?'1 заявление':'Заявление обработано',state.leave===null?'Проверка планового отпуска':'Изменение отражено в ресурсе'],
+      ['hr','HR',state.hrOnboard?'План готов':'Адаптация',state.hrVacancy?'Заявка на подбор открыта':'Заявка на подбор ждёт старта']
     ];
-    return `<div class="vc-map">${departments.map(([id,title,metric,note])=>`<button class="vc-department" data-view="${id}"><span>${title}</span><strong>${metric}</strong><small>${note}</small></button>`).join('')}</div><div class="vc-two">${panel('Требуют решения по договору А',issueRows(openIssues())+'<div class="vc-other-alerts">'+(!state.serviceReady?btn('Договор Б · подготовить акт','data-project="service"','vc-link'):'')+(!state.designReady?btn('Договор В · назначить проверку','data-project="design"','vc-link'):'')+(allDeals().some(d=>!state.sales[d.id])?btn('Продажи · запланировать контакты','data-view="sales"','vc-link'):'')+'</div>')}${'<div class="vc-overview-stack">'+panel('Прибыль по проектам',graph+'<p class="vc-muted">На основе согласованной выручки и прогноза затрат.</p>')+panel('Портфель договоров',projectTable(data))+'</div>'}</div>`;
+    return `<div class="vc-map">${departments.map(([id,title,metric,note])=>`<button class="vc-department" data-view="${id}"><span>${title}</span><strong>${metric}</strong><small>${note}</small></button>`).join('')}</div><div class="vc-two">${panel('Требуют решения по договору А',issueRows(openIssues())+'<div class="vc-other-alerts">'+(!state.serviceReady?btn('Договор Б · подготовить акт','data-project="service"','vc-link'):'')+(!state.designReady?btn('Договор В · назначить проверку','data-project="design"','vc-link'):'')+(allDeals().some(d=>!state.sales[d.id])?btn('Продажи · запланировать контакты','data-view="sales"','vc-link'):'')+(state.leave===null?btn('Кадры · проверить заявление','data-view="staffing"','vc-link'):'')+(!state.hrVacancy||!state.hrInterview||!state.hrOnboard?btn('HR · подбор и адаптация','data-view="hr"','vc-link'):'')+'</div>')}${'<div class="vc-overview-stack">'+panel('Прибыль по проектам',graph+'<p class="vc-muted">На основе согласованной выручки и прогноза затрат.</p>')+panel('Портфель договоров',projectTable(data))+'</div>'}</div>`;
   }
   function issueCard(index,data) {
     const event=events[index];
@@ -189,6 +194,14 @@
     const max=Math.max(...data.rows.flatMap(p=>[p.hours,p.capacity]));
     const cards=data.rows.map(p=>`<div class="vc-load"><strong>${p.name}</strong>${bar('Потребность',p.hours,max,p.hours+' ч')}${bar('Доступно',p.capacity,max,p.capacity+' ч','#65967f')}${status(p.gap?'Дефицит '+p.gap+' ч':'Резерв '+(p.capacity-p.hours)+' ч',p.gap?'warn':'good')}</div>`).join('');
     return `<div class="vc-two">${panel('Загрузка по договорам',cards)}${panel('Решение по мощности команды',issueCard(1,data))}</div>${panel('Календарь доступности','<div class="vc-calendar"><div></div>'+['Пн','Вт','Ср','Чт','Пт'].map(d=>'<strong>'+d+'</strong>').join('')+['Инженер А','Инженер Б','Инженер В','Инженер Г'].map((name,i)=>'<strong>'+name+'</strong>'+Array.from({length:5},(_,j)=>{const lost=(i===0&&j>1)||(i===1&&j>2);return '<span class="'+(lost?'absent':'busy')+'">'+(lost?'Недоступен':'Работа')+'</span>';}).join('')).join('')+'</div><p class="vc-muted">Иллюстрация известного ограничения: 96 часов мощности выпали из плана. Решение о резерве отражается в графике ресурса выше.</p>')}`;
+  }
+  function showStaffing(data) {
+    const modern=data.modern;
+    return `<div class="vc-two">${panel('Календарь кадровых событий','<div class="vc-calendar"><div></div>'+['Пн','Вт','Ср','Чт','Пт'].map(d=>'<strong>'+d+'</strong>').join('')+['Инженер А','Инженер Б','Инженер В','Инженер Г'].map((name,i)=>'<strong>'+name+'</strong>'+Array.from({length:5},(_,j)=>{const absent=(i===0&&j>1)||(i===1&&j>2)||(i===2&&state.leave==='approve'&&j>=2);const pending=i===2&&state.leave===null&&j>=2;return '<span class="'+(absent?'absent':pending?'pending':'busy')+'">'+(absent?'Отсутствие':pending?'Заявление':'Работа')+'</span>';}).join('')).join('')+'</div><p class="vc-muted">Обезличенный календарь условной недели.</p>')}${panel('Заявление на отпуск',`<div class="vc-note"><strong>Инженер В</strong><span>Среда — пятница. 24 часа рабочего времени.</span></div>${status(state.leave===null?'Ожидает согласования':state.leave==='approve'?'Отпуск внесён':'Согласовано на следующий период',state.leave===null?'warn':'good')}<p style="margin-top:12px">До согласования доступно ${modern.capacity} ч по договору А. ${state.leave===null?'Если оформить отпуск в текущем периоде, доступная мощность уменьшится на 24 ч.':''}</p>${state.leave===null?`<div class="vc-hr-actions">${btn('Оформить согласованный отпуск','data-leave="approve"')}${btn('Перенести по согласованию','data-leave="reschedule"','vc-button secondary-action')}</div>`:''}`)}${panel('Доступность для руководителя',bar('Потребность договора А',modern.hours,Math.max(modern.hours,modern.capacity),modern.hours+' ч')+bar('Доступно',modern.capacity,Math.max(modern.hours,modern.capacity),modern.capacity+' ч','#65967f')+status(modern.gap?'Дефицит '+modern.gap+' ч':'Резерв '+(modern.capacity-modern.hours)+' ч',modern.gap?'warn':'good'))}</div>`;
+  }
+  function showHR() {
+    const done=Number(state.hrVacancy)+Number(state.hrInterview)+Number(state.hrOnboard);
+    return `<div class="vc-kpis vc-project-kpis">${kpi('Заявка на подбор','1',state.hrVacancy?'Открыта':'Ожидает запуска')}${kpi('Кандидаты','2','В кадровом резерве')}${kpi('HR-задачи',done+' / 3','Выполнено')}</div><div class="vc-two">${panel('Подбор специалиста',`<h4>Инженер проекта</h4><p>Заявка сформирована руководителем. Нужно начать подбор и согласовать интервью.</p>${status(state.hrVacancy?'Подбор открыт':'Заявка согласована',state.hrVacancy?'good':'warn')}${state.hrVacancy?'':btn('Начать подбор','data-hr="vacancy"')}<div class="vc-pipeline"><div><span>Первичный контакт</span><strong>Кандидат А</strong></div><div><span>Интервью</span><strong>${state.hrInterview?'Назначено':'Ожидает даты'}</strong></div><div><span>Кадровый резерв</span><strong>Кандидат Б</strong></div></div>${state.hrInterview?status('Интервью назначено','good'):btn('Назначить интервью','data-hr="interview"')}`)}${panel('Адаптация нового сотрудника',`<h4>Сотрудник Г</h4><p>Выход согласован. Подготовьте единый план первых рабочих дней.</p><ul class="vc-hr-checklist"><li>Доступы и рабочее место</li><li>Знакомство с процессами</li><li>Наставник и первая задача</li></ul>${state.hrOnboard?status('План передан наставнику','good'):btn('Подготовить план адаптации','data-hr="onboard"')}`)} </div><p class="vc-muted">Подбор и адаптация координируют действия участников. Текущая мощность команды изменится после фактического выхода и подтверждения доступности сотрудника.</p>`;
   }
   function showSales() {
     const deals=allDeals(),total=deals.reduce((sum,deal)=>sum+deal.value,0);
@@ -219,9 +232,9 @@
     return `<div class="vc-integration-flow"><div><strong>Внешние системы</strong><span>1С · Битрикс24 · API / файлы</span></div><span aria-hidden="true">—</span><div><strong>Слой обмена</strong><span>Сопоставление полей · проверка · аудит</span></div><span aria-hidden="true">—</span><div><strong>SOVA Systems</strong><span>Финансы · продажи · ресурсы</span></div></div><p class="vc-muted">Учебные операции выполняются в браузере. Реальные подключения проектируются после проверки конфигураций, API и полномочий клиента.</p><div class="vc-connector-grid">${connectors.map(connector=>panel(connector.name,`<p>${connector.type}</p><div class="vc-note"><span>${connector.scope}</span></div><p>${connector.sample}</p>${status(state.imports[connector.id]?'Учебные данные загружены':'Готов к учебному импорту',state.imports[connector.id]?'good':'neutral')}${state.imports[connector.id]?'':btn('Импортировать учебные данные',`data-import="${connector.id}"`)}`)).join('')}</div><div class="vc-two">${panel('Обмен при внедрении','<p>Согласуем источник и владельца каждого поля, частоту обмена и правила обработки расхождений. Отдельные серверные адаптеры позволяют подключать новые системы.</p>')}${panel('Защита обмена','<p>Отдельная учётная запись с минимальными правами. Ключи хранятся на сервере, обмен по защищённому каналу, повторные записи проверяются по идентификаторам. Ошибки и изменения регистрируются.</p>')}</div>`;
   }
   function showSecurity(){
-    return `<div class="vc-two">${panel('Управление правами доступа','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Раздел</th><th>Собственник</th><th>Руководитель проектов</th><th>Продажи</th></tr></thead><tbody>'+sections.map(([id,label])=>'<tr><th>'+label+'</th>'+['owner','project','sales'].map(role=>'<td>'+ (permissions[role].includes(id)?'Доступ':'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="vc-muted">Переключите роль в меню, чтобы увидеть, какие разделы скрываются. Это учебная имитация доступа в браузере.</p>')}${panel('Защита при внедрении','<ul class="vc-security-list"><li><strong>Идентификация</strong><span>Именные аккаунты, MFA и завершение сессий.</span></li><li><strong>Доступ</strong><span>Серверная проверка разрешений и принцип минимальных прав.</span></li><li><strong>Хранение</strong><span>Шифрование при передаче, контроль ключей, хранение секретов на сервере.</span></li><li><strong>Изменения</strong><span>Журнал событий, подтверждение критических действий, резервное копирование и восстановление.</span></li></ul><p class="vc-muted">Выбор инфраструктуры и проверка мер защиты согласуются для конкретного предприятия.</p>')}</div>`;
+    return `<div class="vc-two">${panel('Управление правами доступа','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Раздел</th><th>Собственник</th><th>Руководитель проектов</th><th>Кадры</th><th>HR</th><th>Продажи</th></tr></thead><tbody>'+sections.map(([id,label])=>'<tr><th>'+label+'</th>'+['owner','project','staffing','hr','sales'].map(role=>'<td>'+ (permissions[role].includes(id)?'Доступ':'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="vc-muted">Переключите роль в меню, чтобы увидеть, какие разделы скрываются. Это учебная имитация доступа в браузере.</p>')}${panel('Защита при внедрении','<ul class="vc-security-list"><li><strong>Идентификация</strong><span>Именные аккаунты, MFA и завершение сессий.</span></li><li><strong>Доступ</strong><span>Серверная проверка разрешений и принцип минимальных прав.</span></li><li><strong>Хранение</strong><span>Шифрование при передаче, контроль ключей, хранение секретов на сервере.</span></li><li><strong>Изменения</strong><span>Журнал событий, подтверждение критических действий, резервное копирование и восстановление.</span></li></ul><p class="vc-muted">Выбор инфраструктуры и проверка мер защиты согласуются для конкретного предприятия.</p>')}</div>`;
   }
-  const views={owner:showOwner,projects:showProjects,people:showPeople,sales:showSales,finance:showFinance,arnold:showArnold,history:showHistory,integrations:showIntegrations,security:showSecurity};
+  const views={owner:showOwner,projects:showProjects,people:showPeople,staffing:showStaffing,hr:showHR,sales:showSales,finance:showFinance,arnold:showArnold,history:showHistory,integrations:showIntegrations,security:showSecurity};
   function render(focus=false){
     const data=company();
     renderNav();
@@ -282,6 +295,16 @@
       if(d.task==='design'&&!state.designReady){state.designReady=true;state.history.unshift({title:'Проверка назначена',detail:'Договор В · внутренняя контрольная точка'});}
       render();get('vc-notice').textContent='Контрольная точка обновлена.';return;
     }
+    if(d.leave&&allowed('staffing')&&state.leave===null&&['approve','reschedule'].includes(d.leave)){
+      state.leave=d.leave;
+      state.history.unshift({title:d.leave==='approve'?'Отпуск оформлен':'Отпуск перенесён по согласованию',detail:'Кадровый учёт · '+(d.leave==='approve'?'доступность договора А −24 ч':'текущий ресурс без изменений')});
+      render();get('vc-notice').textContent='Кадровое событие зафиксировано, ресурс обновлён.';return;
+    }
+    if(d.hr&&allowed('hr')){
+      const task={vacancy:['hrVacancy','Подбор открыт'],interview:['hrInterview','Интервью назначено'],onboard:['hrOnboard','План адаптации подготовлен']}[d.hr];
+      if(!task||state[task[0]])return;
+      state[task[0]]=true;state.history.unshift({title:task[1],detail:'HR · учебная контрольная точка'});render();get('vc-notice').textContent=task[1]+'.';return;
+    }
     if(d.import&&allowed('integrations')){
       const connector=connectors.find(c=>c.id===d.import);
       if(!connector||state.imports[connector.id])return;
@@ -290,7 +313,7 @@
     }
     if(button.id==='vc-reset'){
 
-      Object.assign(state,{view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner'});
+      Object.assign(state,{view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,hrVacancy:false,hrInterview:false,hrOnboard:false});
       get('vc-role').value='owner';
       render(true);get('vc-notice').textContent='Учебная компания возвращена к исходным данным.';
     }
@@ -298,12 +321,15 @@
   get('vc-role').addEventListener('change',event=>{
     state.role=event.target.value;
     state.activeIssue=null;state.pending=null;
-    if(!allowed(state.view))state.view=state.role==='sales'?'sales':state.role==='project'?'projects':'owner';
+    if(!allowed(state.view))state.view=defaultViews[state.role];
     render(true);get('vc-notice').textContent='Представление изменено в соответствии с учебной ролью.';
   });
-  const anchorViews={dashboard:'owner',economics:'projects',people:'people',process:'projects',finance:'finance',sales:'sales',arnold:'arnold',integrations:'integrations',security:'security'};
+  const defaultViews={owner:'owner',project:'projects',staffing:'staffing',hr:'hr',sales:'sales'};
+  const anchorViews={dashboard:'owner',economics:'projects',people:'people',staffing:'staffing',hr:'hr',process:'projects',finance:'finance',sales:'sales',arnold:'arnold',integrations:'integrations',security:'security'};
+  const requestedRole=new URLSearchParams(location.search).get('role');
+  if(Object.hasOwn(permissions,requestedRole)){state.role=requestedRole;get('vc-role').value=requestedRole;state.view=defaultViews[requestedRole];}
   const initialView=anchorViews[location.hash.slice(1)];
-  if(initialView)state.view=initialView;
+  if(initialView&&allowed(initialView))state.view=initialView;
   window.addEventListener('hashchange',()=>{const next=anchorViews[location.hash.slice(1)];if(next)navigate(next);});
   render();
 })();
