@@ -280,3 +280,19 @@ form button:disabled{opacity:.65;cursor:wait}
 .ent-flow-map{column-gap:13px}
 .ent-flow-map>div{position:relative}
 .ent-flow-map>div:not(:last-child)::after{content:"";position:absolute;right:-10px;top:50%;margin-top:-3px;border-left:5px solid #b395ad;border-top:3px solid transparent;border-bottom:3px solid transparent}
+
+/* Financial control workspace */
+.vc-fin-kpis{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 16px}
+.vc-fin-kpis .vc-kpi strong{font-size:clamp(17px,2vw,27px)}
+.vc-pnl td{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vc-pnl .vc-fin-total{background:#eee7ed;font-weight:700}
+.vc-pnl .negative,.vc-cash-summary .negative{color:#a13d38}
+.vc-pnl .positive{color:#326a52}
+.vc-cash-summary,.vc-cash-chart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.vc-cash-chart{grid-template-columns:repeat(4,minmax(0,1fr))}
+.vc-cash-chart>div{border:1px solid #ddd2d9;padding:12px;border-radius:8px;min-width:0}
+.vc-cash-chart h4{margin:0 0 10px}
+.vc-cash-chart strong{font-size:12px}
+.vc-panel details summary{cursor:pointer;font-weight:600;padding:10px 0}
+@media(max-width:1000px){.vc-fin-kpis,.vc-cash-chart{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.vc-cash-summary{grid-template-columns:1fr}.vc-fin-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.vc-cash-chart{grid-template-columns:1fr}}

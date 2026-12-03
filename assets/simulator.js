@@ -82,7 +82,7 @@
     ['owner','Кабинет собственника'],['projects','Проекты'],['people','Команда'],['staffing','Кадровый учёт'],['hr','HR и адаптация'],['sales','Продажи'],['supply','Снабжение'],['warehouse','Склад'],['production','Производство'],['logistics','Логистика'],['finance','Финансы'],['arnold','Арнольд'],['history','Журнал решений'],['integrations','Интеграции'],['security','Безопасность']
   ];
   const workspaces = ['projects','people','projects','finance'];
-  const state = {view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,employeeStage:0,orderStage:0,projectProgress:{modern:2,service:3,design:1,order:0},projectActual:{modern:{},service:{},design:{},order:{}}};
+  const state = {view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,employeeStage:0,orderStage:0,receivablePaid:false,supplierPaid:false,supplierDelay:0,supplierResolution:null,projectProgress:{modern:2,service:3,design:1,order:0},projectActual:{modern:{},service:{},design:{},order:{}}};
   const connectors = [
     {id:'accounting',name:'1С',type:'HTTP-сервисы / OData',scope:'Финансовые документы · чтение',sample:'Дополнительная подтверждённая затрата по договору Б: 85 000 ₽.'},
     {id:'crm',name:'Битрикс24',type:'REST API',scope:'CRM · чтение',sample:'Новое коммерческое предложение: профилактика оборудования · 650 000 ₽.'},
@@ -133,14 +133,16 @@
     const stage=state.orderStage;
     return stage>=14?5:stage>=12?4:stage>=9?3:stage>=7?2:stage>=3?1:0;
   }
+  function effectiveSupplierDelay(){return state.supplierResolution==='expedite'?0:state.supplierDelay;}
   function orderProject(){
-    const paid=state.orderStage===orderSteps.length;
-    return {id:'order',name:'Комплект монтажных модулей',client:'Договор Д',revenue:850000,cost:620000,profit:230000,margin:230000/850000*100,hours:160,capacity:180,gap:0,advance:0,received:paid?850000:0,receipt:paid?0:850000,days:15,paymentDays:0,settlement:15,stage:orderProgress()===5?'Завершён':'Заказ в исполнении'};
+    const paid=state.orderStage===orderSteps.length,delay=effectiveSupplierDelay(),cost=620000+(state.supplierResolution==='expedite'?30000:0);
+    return {id:'order',name:'Комплект монтажных модулей',client:'Договор Д',revenue:850000,cost,profit:850000-cost,margin:(850000-cost)/850000*100,hours:160,capacity:180,gap:0,advance:0,received:paid?850000:0,receipt:paid?0:850000,days:15+delay,paymentDays:0,settlement:15+delay,stage:orderProgress()===5?'Завершён':'Заказ в исполнении'};
   }
   function flowInfo(steps,stage,type){
-    const current=steps[stage];
+    const blocked=type==='order'&&stage===5&&state.supplierDelay>0&&!state.supplierResolution;
+    const current=blocked?{area:'supply',label:'Согласовать решение по просроченной поставке',detail:'Поставщик сообщил о задержке. Снабжение должно выбрать новый срок или ускорение.'}:steps[stage];
     const label=type==='order'?'Заказ Д · 12 модулей':'Кандидат А · инженер проекта';
-    return {current,label,complete:!current,stage,total:steps.length};
+    return {current,label,complete:!current,stage,total:steps.length,blocked};
   }
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const num = n => money.format(n);
@@ -168,7 +170,7 @@
   const baseline={revenue:initial.revenue,cost:initial.cost,profit:initial.revenue-initial.cost,margin:28,days:20,capacity:initial.capacity,hours:initial.hours,settlement:30};
   function company(decisions=state.decisions) {
     const modern={...projects[0],...calculate(decisions)};
-    const rows=[modern,...projects.slice(1).map(source=>{const project={...source};if(project.id==='service'&&state.imports.accounting)project.cost+=85000;return {...project,profit:project.revenue-project.cost,margin:(project.revenue-project.cost)/project.revenue*100,gap:Math.max(0,project.hours-project.capacity),settlement:project.days+project.paymentDays,receipt:0};})];
+    const rows=[modern,...projects.slice(1).map(source=>{const project={...source};if(project.id==='service'&&state.imports.accounting)project.cost+=85000;if(project.id==='service'&&state.receivablePaid)project.received=project.advance+600000;return {...project,profit:project.revenue-project.cost,margin:(project.revenue-project.cost)/project.revenue*100,gap:Math.max(0,project.hours-project.capacity),settlement:project.days+project.paymentDays,receipt:0};})];
     if(state.orderStage>0)rows.push(orderProject());
     const sum=key=>rows.reduce((total,project)=>total+project[key],0);
     return {rows,modern,revenue:sum('revenue'),cost:sum('cost'),profit:sum('profit'),hours:sum('hours'),capacity:sum('capacity'),advance:sum('advance'),received:rows.reduce((t,p)=>t+(p.received??p.advance),0),get margin(){return this.profit/this.revenue*100;}};
@@ -193,7 +195,7 @@
     const risks=openIssues().length+allDeals().filter(deal=>!state.sales[deal.id]&&deal.id!=='lead-a').length+(!state.serviceReady?1:0)+(!state.designReady?1:0)+(state.leave===null?1:0)+(state.employeeStage<employeeSteps.length?1:0)+(state.orderStage<orderSteps.length?1:0);
     get('vc-kpis').innerHTML=[
       kpi('Выручка по договорам',short(data.revenue),signed(data.revenue-planRevenue),data.revenue<planRevenue?'negative':'positive'),
-      kpi('Прогноз прибыли',short(data.profit),signed(data.profit-planProfit),data.profit<planProfit?'negative':'positive'),
+      kpi('Валовая прибыль проектов',short(data.profit),signed(data.profit-planProfit),data.profit<planProfit?'negative':'positive'),
       kpi('Маржинальность',percent(data.margin),'План '+percent(planProfit/planRevenue*100),data.margin<planProfit/planRevenue*100?'negative':'positive'),
       kpi('Поступило денег',short(data.received),'Остаток '+short(data.revenue-data.received)),
       kpi('Риски сроков',num(data.rows.filter(p=>p.days>stagePlans[p.id].at(-1)[2]).length)+' / '+data.rows.length,'Договоров с прогнозом позже плана'),
@@ -222,7 +224,7 @@
       ['production','Производство',orderInventory().produced+' / 12 шт.','План / факт выпуска'],
       ['logistics','Логистика',orderInventory().shipped+' / 12 шт.','Доставлено заказчику']
     ];
-    return `<div class="vc-two ent-owner-flows">${panel('Заказ → деньги',flowSummary(orderSteps,state.orderStage,'order'))}${panel('Подбор → ресурс',flowSummary(employeeSteps,state.employeeStage,'employee'))}</div><div class="vc-map">${departments.map(([id,title,metric,note])=>`<button class="vc-department" data-view="${id}"><span>${title}</span><strong>${metric}</strong><small>${note}</small></button>`).join('')}</div><div class="vc-two">${panel('Требуют решения по договору А',issueRows(openIssues())+'<div class="vc-other-alerts">'+(!state.serviceReady?btn('Договор Б · подготовить акт','data-project="service"','vc-link'):'')+(!state.designReady?btn('Договор В · назначить проверку','data-project="design"','vc-link'):'')+(allDeals().some(d=>!state.sales[d.id])?btn('Продажи · запланировать контакты','data-view="sales"','vc-link'):'')+(state.leave===null?btn('Кадры · проверить заявление','data-view="staffing"','vc-link'):'')+(state.employeeStage<employeeSteps.length?btn('HR · подбор и адаптация','data-view="hr"','vc-link'):'')+'</div>')}${'<div class="vc-overview-stack">'+panel('Прибыль по проектам',graph+'<p class="vc-muted">На основе согласованной выручки и прогноза затрат.</p>')+panel('Портфель договоров',projectTable(data))+'</div>'}</div>`;
+    return financialSummary(data)+deviations(data)+panel('Финансовая картина','<p>План, факт и прогноз P&L, EBITDA и платёжного календаря связаны с договорами и рабочими операциями.</p>'+btn('Открыть финансовую отчётность','data-view="finance"'))+`<div class="vc-two ent-owner-flows">${panel('Заказ → деньги',flowSummary(orderSteps,state.orderStage,'order'))}${panel('Подбор → ресурс',flowSummary(employeeSteps,state.employeeStage,'employee'))}</div><div class="vc-map">${departments.map(([id,title,metric,note])=>`<button class="vc-department" data-view="${id}"><span>${title}</span><strong>${metric}</strong><small>${note}</small></button>`).join('')}</div><div class="vc-two">${panel('Требуют решения по договору А',issueRows(openIssues())+'<div class="vc-other-alerts">'+(!state.serviceReady?btn('Договор Б · подготовить акт','data-project="service"','vc-link'):'')+(!state.designReady?btn('Договор В · назначить проверку','data-project="design"','vc-link'):'')+(allDeals().some(d=>!state.sales[d.id])?btn('Продажи · запланировать контакты','data-view="sales"','vc-link'):'')+(state.leave===null?btn('Кадры · проверить заявление','data-view="staffing"','vc-link'):'')+(state.employeeStage<employeeSteps.length?btn('HR · подбор и адаптация','data-view="hr"','vc-link'):'')+'</div>')}${'<div class="vc-overview-stack">'+panel('Прибыль по проектам',graph+'<p class="vc-muted">На основе согласованной выручки и прогноза затрат.</p>')+panel('Портфель договоров',projectTable(data))+'</div>'}</div>`;
   }
   function issueCard(index,data) {
     const event=events[index];
@@ -273,6 +275,7 @@
         if(i===3){forecastStart+=delay;forecastEnd+=delay+wait;}
         if(i===4){forecastStart+=delay+wait;forecastEnd+=delay+wait;}
       }
+      if(id==='order'&&i>=1){const supplierDelay=effectiveSupplierDelay();if(i===1)forecastEnd+=supplierDelay;else{forecastStart+=supplierDelay;forecastEnd+=supplierDelay;}}
       const actual=state.projectActual[id][i];
       if(actual){forecastStart=actual.start;forecastEnd=actual.end;}
       else{
@@ -354,7 +357,7 @@
     const current=schedule.current;
     const next=schedule.rows[schedule.index+1];
     const activeIssue=state.activeIssue!==null&&selected.id==='modern'&&[0,2].includes(state.activeIssue)?issueCard(state.activeIssue,data):'';
-    const overview=`<div class="po-summary">${kpi('Договорная выручка',fmt(selected.revenue),selected.client)}${kpi('Прогноз прибыли',fmt(selected.profit),percent(selected.margin)+' маржа')}${kpi('Прогноз сдачи','День '+selected.days,delay?'+'+delay+' дн. к плану':'По плану',delay?'negative':'positive')}${kpi('Готовность по этапам',schedule.index+' / '+schedule.total,current?current.name:'Завершены')}</div>`;
+    const overview=`<div class="po-summary">${kpi('Договорная выручка',fmt(selected.revenue),selected.client)}${kpi('Валовая прибыль проектов',fmt(selected.profit),percent(selected.margin)+' маржа')}${kpi('Прогноз сдачи','День '+selected.days,delay?'+'+delay+' дн. к плану':'По плану',delay?'negative':'positive')}${kpi('Готовность по этапам',schedule.index+' / '+schedule.total,current?current.name:'Завершены')}</div>`;
     return projectOverview(data)+`<section class="vc-panel po-office"><div class="vc-panel-header"><div><small class="vc-muted">${selected.client}</small><h3>${escape(selected.name)}</h3></div>${projectStatus(selected,schedule)}</div>${overview}<div class="po-now"><div><span>Сейчас</span><strong>${current?current.name:'Все этапы завершены'}</strong><small>${current?current.owner:'Контроль оплаты в финансах'}</small></div><div><span>Следом</span><strong>${next?next.name:current?'Завершение работ':'—'}</strong><small>${next?'Начало: день '+next.forecastStart:''}</small></div><div><span>Контроль</span><strong>День ${schedule.today}</strong><small>Учебный календарь</small></div></div>${panel('Календарный план · рабочие дни',gantt(selected,schedule))}<div class="vc-two">${panel('Контрольные этапы',stageList(selected,schedule))}${panel('Риски и решения',projectRisks(selected,data))}</div>${activeIssue?panel('Управленческое решение',activeIssue):''}<div class="vc-two">${panel('План и прогноз экономики',bar('Выручка',selected.revenue,max,fmt(selected.revenue))+bar('Бюджет',base.cost,max,fmt(base.cost),'#b29ac5')+bar('Прогноз затрат',selected.cost,max,fmt(selected.cost),'#cb7165')+bar('Прибыль',selected.profit,max,fmt(selected.profit),'#65967f')+status(variance?'Изменение затрат '+signed(variance):'Бюджет без изменений',variance>0?'warn':'good'))}${panel('Ресурс и сроки',bar('Потребность',selected.hours,Math.max(selected.hours,selected.capacity),selected.hours+' ч')+bar('Доступно',selected.capacity,Math.max(selected.hours,selected.capacity),selected.capacity+' ч','#65967f')+status(selected.gap?'Дефицит '+selected.gap+' ч':'Резерв '+(selected.capacity-selected.hours)+' ч',selected.gap?'warn':'good'))}</div><p class="vc-muted">Этапы и рабочие дни условные. Принятые решения корректируют прогноз. Закрытие этапа фиксируется отдельно после выполнения и решения обязательных вопросов.</p></section>`;
   }
   function showPeople(data) {
@@ -384,7 +387,7 @@
   }
   function flowPanel(steps,stage,type){
     const info=flowInfo(steps,stage,type),current=info.current;
-    return `<div class="ent-flow-card"><div class="ent-flow-title"><strong>${info.label}</strong>${status(info.complete?'Завершено':areaLabel(current.area),info.complete?'good':'warn')}</div><div class="ent-progress"><i style="--size:${stage/steps.length*100}%"></i></div><small>${stage} из ${steps.length} действий</small>${flowMap(steps,stage)}${current?`<div class="ent-next"><strong>Следующее действие: ${escape(current.label)}</strong><p>${escape(current.detail)}</p>${state.view===current.area&&allowed(current.area)?btn(current.label,`data-flow="${type}" data-step="${stage}"`):allowed(current.area)?btn('Перейти в '+areaLabel(current.area),nextFlowAttrs(type,current.area)):status('Ожидаем результат от '+areaLabel(current.area))}</div>`:'<p class="ent-success">Процесс завершён, данные переданы и отражены в учёте.</p>'}<details class="ent-history"><summary>Контрольные точки маршрута</summary><ol class="ent-flow-list">${steps.map((step,i)=>`<li class="${i<stage?'done':i===stage?'active':'future'}"><span>${i<stage?'✓':i+1}</span><div><strong>${escape(i<stage?step.done:step.label)}</strong><small>${areaLabel(step.area)}</small></div></li>`).join('')}</ol></details></div>`;
+    return `<div class="ent-flow-card"><div class="ent-flow-title"><strong>${info.label}</strong>${status(info.complete?'Завершено':areaLabel(current.area),info.complete?'good':'warn')}</div><div class="ent-progress"><i style="--size:${stage/steps.length*100}%"></i></div><small>${stage} из ${steps.length} действий</small>${flowMap(steps,stage)}${current?`<div class="ent-next"><strong>Следующее действие: ${escape(current.label)}</strong><p>${escape(current.detail)}</p>${state.view===current.area&&allowed(current.area)&&!info.blocked?btn(current.label,`data-flow="${type}" data-step="${stage}"`):allowed(current.area)&&state.view!==current.area?btn('Перейти в '+areaLabel(current.area),nextFlowAttrs(type,current.area)):status('Ожидаем результат от '+areaLabel(current.area))}</div>`:'<p class="ent-success">Процесс завершён, данные переданы и отражены в учёте.</p>'}<details class="ent-history"><summary>Контрольные точки маршрута</summary><ol class="ent-flow-list">${steps.map((step,i)=>`<li class="${i<stage?'done':i===stage?'active':'future'}"><span>${i<stage?'✓':i+1}</span><div><strong>${escape(i<stage?step.done:step.label)}</strong><small>${areaLabel(step.area)}</small></div></li>`).join('')}</ol></details></div>`;
   }
   function flowSummary(steps,stage,type){
     const info=flowInfo(steps,stage,type);
@@ -409,7 +412,9 @@
   }
   function showSupply(){
     const v=orderInventory();
-    return `<div class="vc-kpis vc-project-kpis">${kpi('Потребность','12 шт.','Заказ Д')}${kpi('Закупка',v.purchase+' / 4 шт.',v.received?'Получено':'Ожидает поставки')}${kpi('План закупки','120 000 ₽','В бюджете заказа')}</div><div class="vc-two">${panel('Дефицит и обеспечение',bar('Потребность',12,12,'12 шт.')+bar('Исходный остаток',8,12,'8 шт.','#65967f')+bar('Получено по закупке',v.received,12,v.received+' шт.','#d18472')+status(v.received?'Потребность закрыта':'Дефицит '+(4-v.received)+' шт.',v.received?'good':'warn'))}${panel('Закупка в цепочке заказа',flowPanel(orderSteps,state.orderStage,'order'))}</div>`;
+    const delayControls=state.orderStage===5?panel('Риск поставки',state.supplierDelay===0?'<p>Поставщик может сообщить об изменении даты. Зафиксируйте учебное отклонение.</p>'+btn('Зафиксировать задержку на 3 дня','data-supply-event="delay"'):state.supplierResolution?status('Решение принято','good'):'<p>Задержка поставки сдвигает производство, отгрузку и поступление денег.</p><div class="vc-hr-actions">'+btn('Ускорить · +30 000 ₽','data-supply-event="expedite"')+btn('Согласовать +3 дня','data-supply-event="accept"','vc-button secondary-action')+'</div>'):'';
+
+    return delayControls+`<div class="vc-kpis vc-project-kpis">${kpi('Потребность','12 шт.','Заказ Д')}${kpi('Закупка',v.purchase+' / 4 шт.',v.received?'Получено':'Ожидает поставки')}${kpi('План закупки','120 000 ₽','В бюджете заказа')}</div><div class="vc-two">${panel('Дефицит и обеспечение',bar('Потребность',12,12,'12 шт.')+bar('Исходный остаток',8,12,'8 шт.','#65967f')+bar('Получено по закупке',v.received,12,v.received+' шт.','#d18472')+status(v.received?'Потребность закрыта':'Дефицит '+(4-v.received)+' шт.',v.received?'good':'warn'))}${panel('Закупка в цепочке заказа',flowPanel(orderSteps,state.orderStage,'order'))}</div>`;
   }
   function showWarehouse(){
     const v=orderInventory();
@@ -417,16 +422,68 @@
   }
   function showProduction(){
     const v=orderInventory(),stage=state.orderStage;
-    return `<div class="vc-kpis vc-project-kpis">${kpi('План выпуска','12 шт.','Заказ Д')}${kpi('Факт выпуска',v.produced+' шт.',stage>=9?'Контроль пройден':'Ожидает выпуска')}${kpi('Материал выдан',v.issued+' / 12 шт.',v.issued?'В производство':'Ожидаем склад')}</div><div class="vc-two">${panel('Производственное задание',bar('Материалы',v.issued,12,v.issued+' шт.','#65967f')+bar('Выпуск',v.produced,12,v.produced+' шт.')+status(stage>=9?'Контроль качества пройден':stage>=8?'Партия в работе':v.issued?'Готово к запуску':'Не обеспечено материалом',stage>=9?'good':'warn')+'<p class="vc-muted">Плановая себестоимость: материалы 360 000 ₽, производство 160 000 ₽, доставка 60 000 ₽, прочие 40 000 ₽.</p>')}${panel('Передача результата на склад',flowPanel(orderSteps,state.orderStage,'order'))}</div>`;
+    return `<div class="vc-kpis vc-project-kpis">${kpi('План выпуска','12 шт.','Заказ Д')}${kpi('Факт выпуска',v.produced+' шт.',stage>=9?'Контроль пройден':'Ожидает выпуска')}${kpi('Материал выдан',v.issued+' / 12 шт.',v.issued?'В производство':'Ожидаем склад')}</div><div class="vc-two">${panel('Производственное задание',bar('Материалы',v.issued,12,v.issued+' шт.','#65967f')+bar('Выпуск',v.produced,12,v.produced+' шт.')+status(stage>=9?'Контроль качества пройден':stage>=8?'Партия в работе':v.issued?'Готово к запуску':'Не обеспечено материалом',stage>=9?'good':'warn')+'<p class="vc-muted">Плановая себестоимость: материалы 360 000 ₽, производство 160 000 ₽, доставка 60 000 ₽, прочие 40 000 ₽. '+(state.supplierResolution==='expedite'?'Ускорение поставки 30 000 ₽.':'')+'</p>')}${panel('Передача результата на склад',flowPanel(orderSteps,state.orderStage,'order'))}</div>`;
   }
   function showLogistics(){
     const v=orderInventory(),stage=state.orderStage;
     return `<div class="vc-kpis vc-project-kpis">${kpi('К отгрузке','12 шт.','Заказ Д')}${kpi('Готово на складе',v.finished+' шт.',stage>=12?'Доставка завершена':'Проверка наличия')}${kpi('Доставлено',v.shipped+' шт.',stage>=12?'Передача подтверждена':'Ожидается')}</div><div class="vc-two">${panel('Маршрут поставки','<div class="vc-integration-flow"><div><strong>Склад</strong><span>'+v.finished+' шт. доступно</span></div><span>—</span><div><strong>Перевозка</strong><span>'+(stage>=11?'Задание оформлено':'Ждёт партии')+'</span></div><span>—</span><div><strong>Объект</strong><span>'+v.shipped+' шт. доставлено</span></div></div>'+status(stage>=12?'Передача подтверждена':stage>=10?'Партия готова к перевозке':'Ожидается производство',stage>=12?'good':'warn'))}${panel('Передача документов в финансы',flowPanel(orderSteps,state.orderStage,'order'))}</div>`;
   }
+  function financial(data){
+    const extra=state.orderStage>0?1:0;
+    const seeded={modern:[1500000,1050000,1500000],service:[1800000,1300000,1000000],design:[800000,620000,750000],order:[0,0,state.supplierPaid?120000:0]};
+    const actual=data.rows.map(p=>{const [r,c,paid]=seeded[p.id];const done=p.id==='order'?state.orderStage>=12:projectSchedule(p).index===projectSchedule(p).total;return {p,r:done?p.revenue:r,c:done?p.cost:c,paid};});
+    const make=(r,c,admin,sell,da,interest)=>{const gross=r-c,ebitda=gross-admin-sell,ebit=ebitda-da,pbt=ebit-interest,tax=Math.max(0,Math.round(pbt*.25)),net=pbt-tax;return {r,c,admin,sell,da,interest,gross,ebitda,ebit,pbt,tax,net,margin:r?ebitda/r*100:0};};
+    const plan=make(planRevenue+extra*850000,planCost+extra*620000,900000,150000,180000,90000);
+    const fact=make(actual.reduce((s,a)=>s+a.r,0),actual.reduce((s,a)=>s+a.c,0),380000,80000,60000,30000);
+    const forecast=make(data.revenue,data.cost,900000,150000,180000,90000);
+    const opening=1200000,paid=actual.reduce((s,a)=>s+a.paid,0),cash=opening+data.received-paid-450000-30000;
+    const cashEvents=[];
+    const add=(day,label,amount)=>{if(amount)cashEvents.push({day:Math.max(1,day),label,amount});};
+    const overdue=state.receivablePaid?0:600000;
+    add(1,'Договор Б · просроченный счёт',overdue);
+    actual.forEach(({p,paid})=>{
+      const today=projectSchedule(p).today,remaining=Math.max(0,p.revenue-(p.received??p.advance)-(p.id==='service'?overdue:0)),atDelivery=Math.min(remaining,p.receipt||0);
+      add(p.days-today,p.client+' · приёмка',atDelivery);
+      add(p.settlement-today,p.client+' · окончательный расчёт',remaining-atDelivery);
+      add(Math.max(1,p.days-today-2),p.client+' · оплата затрат',-Math.max(0,p.cost-paid));
+    });
+    add(7,'Общехозяйственные и коммерческие платежи',-600000);
+    add(15,'Проценты',-60000);add(31,'Условный налог на прибыль',-forecast.tax);
+    cashEvents.sort((a,b)=>a.day-b.day||a.amount-b.amount);
+    let running=cash,min=cash;cashEvents.forEach(e=>{running+=e.amount;e.balance=running;min=Math.min(min,running);});
+    return {plan,fact,forecast,cash,opening,paid,overdue,cashEvents,min,ending:running,actual};
+  }
+  function financialSummary(data){
+    const f=financial(data),delta=f.forecast.ebitda-f.plan.ebitda;
+    return '<div class="vc-kpis vc-fin-kpis">'+kpi('EBITDA · прогноз',fmt(f.forecast.ebitda),'План '+fmt(f.plan.ebitda)+' · '+signed(delta),delta<0?'negative':'positive')+kpi('Рентабельность EBITDA',percent(f.forecast.margin),'Факт '+percent(f.fact.margin))+kpi('Чистая прибыль · прогноз',fmt(f.forecast.net),'Факт '+fmt(f.fact.net))+kpi('Деньги на счетах',fmt(f.cash),'Минимум по прогнозу '+fmt(f.min),f.min<0?'negative':'positive')+'</div>';
+  }
+  function pnl(data){
+    const f=financial(data),rows=[['r','Выручка'],['c','Прямые затраты',1],['gross','Валовая прибыль',0,1],['admin','Управленческие расходы',1],['sell','Коммерческие расходы',1],['ebitda','EBITDA',0,1],['margin','Рентабельность EBITDA, %',0,1],['da','Амортизация',1],['ebit','Операционная прибыль (EBIT)',0,1],['interest','Проценты',1],['pbt','Прибыль до налога',0,1],['tax','Условный налог',1],['net','Чистая прибыль',0,1]];
+    return panel('P&L · отчёт о прибылях и убытках','<p class="vc-muted">Единый горизонт исполнения действующего портфеля. Факт — принятые этапы на текущую дату. Новый подписанный заказ включается в базовый план отдельным бюджетом.</p><div class="vc-tablewrap"><table class="vc-table vc-pnl"><thead><tr><th>Показатель</th><th>План</th><th>Факт на дату</th><th>Прогноз</th><th>Δ к плану</th></tr></thead><tbody>'+rows.map(([key,label,cost,total])=>{const format=key==='margin'?percent:fmt,delta=f.forecast[key]-f.plan[key],impact=cost?-delta:delta;return '<tr class="'+(total?'vc-fin-total':'')+'"><th>'+label+'</th>'+[f.plan,f.fact,f.forecast].map(v=>'<td>'+format(v[key])+'</td>').join('')+'<td class="'+(impact<0?'negative':impact>0?'positive':'')+'">'+(key==='margin'?(delta>0?'+':'')+decimals.format(delta)+' п.п.':signed(delta))+'</td></tr>';}).join('')+'</tbody></table></div><p class="vc-muted">EBITDA = выручка − прямые, управленческие и коммерческие расходы. EBIT учитывает амортизацию; чистая прибыль — проценты и условный налог 25% от положительной прибыли до налога. Учебная управленческая модель, не бухгалтерская отчётность.</p>');
+  }
+  function cashPanel(data){
+    const f=financial(data),buckets=[[1,7],[8,14],[15,30],[31,Infinity]];
+    let balance=f.cash;
+    const rows=buckets.map(([a,b])=>{const es=f.cashEvents.filter(e=>e.day>=a&&e.day<=b),income=es.reduce((s,e)=>s+Math.max(0,e.amount),0),out=es.reduce((s,e)=>s+Math.max(0,-e.amount),0);balance+=income-out;return {label:b===Infinity?'31+ дней':a+'–'+b+' дней',income,out,balance};});
+    const max=Math.max(1,...rows.flatMap(r=>[r.income,r.out]));
+    return panel('ДДС · платёжный календарь','<div class="vc-cash-summary">'+kpi('Остаток сегодня',fmt(f.cash),'Начальный остаток '+fmt(f.opening))+kpi('Минимальный остаток',fmt(f.min),f.min<0?'Кассовый разрыв '+fmt(-f.min):'Разрыва нет',f.min<0?'negative':'positive')+kpi('Остаток на горизонте',fmt(f.ending),'После ожидаемых платежей')+'</div><div class="vc-cash-chart">'+rows.map(r=>'<div><h4>'+r.label+'</h4>'+bar('Поступления',r.income,max,fmt(r.income),'#65967f')+bar('Выплаты',r.out,max,fmt(r.out),'#cb7165')+'<strong>Остаток '+fmt(r.balance)+'</strong></div>').join('')+'</div><details><summary>Все ожидаемые платежи</summary><div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Через, дней</th><th>Операция</th><th>Сумма</th><th>Остаток</th></tr></thead><tbody>'+f.cashEvents.map(e=>'<tr><td>'+e.day+'</td><th>'+e.label+'</th><td>'+signed(e.amount)+'</td><td>'+fmt(e.balance)+'</td></tr>').join('')+'</tbody></table></div></details><p class="vc-muted">Ожидаемые платежи рассчитаны от текущего этапа каждого договора. В один день выплаты учитываются раньше поступлений. Принятие работ влияет на P&L, подтверждение оплаты — на ДДС.</p>');
+  }
+  function receivables(data){
+    const f=financial(data);
+    return panel('Расчёты и подтверждение операций','<div class="vc-inbox"><article><div>'+status(f.overdue?'Просрочено':'Оплачено',f.overdue?'warn':'good')+'<h4>Договор Б · счёт за принятый этап</h4><small>Дебиторская задолженность '+fmt(f.overdue)+'</small></div>'+(f.overdue?btn('Подтвердить поступление','data-collect="1"','vc-button compact'):'')+'</article><article><div>'+status(state.supplierPaid?'Оплачено':state.orderStage>=6?'К оплате':'Ожидает прихода',state.supplierPaid?'good':'neutral')+'<h4>Заказ Д · счёт поставщика</h4><small>120 000 ₽ · закупка в бюджете заказа</small></div>'+(state.orderStage>=6&&!state.supplierPaid?btn('Подтвердить оплату','data-pay-supplier="1"','vc-button compact'):'')+'</article></div>');
+  }
+  function deviations(data){
+    const f=financial(data),list=[];
+    if(f.overdue)list.push(['Просроченный счёт Б','600 000 ₽ не поступили · финансы','finance']);
+    if(f.min<0)list.push(['Прогноз кассового разрыва',fmt(-f.min)+' · проверить календарь','finance']);
+    if(f.forecast.ebitda<f.plan.ebitda)list.push(['EBITDA ниже плана',signed(f.forecast.ebitda-f.plan.ebitda)+' · проверить расходы','finance']);
+    if(effectiveSupplierDelay())list.push(['Задержка поставки Д','+'+effectiveSupplierDelay()+' дня к поставке, производству и оплате','supply']);
+    if(state.orderStage>=6&&!state.supplierPaid)list.push(['Счёт поставщика к оплате','120 000 ₽ · получено на склад','finance']);
+    data.rows.filter(p=>p.days>stagePlans[p.id].at(-1)[2]).forEach(p=>list.push([p.client+' · риск срока','+'+(p.days-stagePlans[p.id].at(-1)[2])+' дн. · календарный план','projects']));
+    return panel('Центр отклонений',list.length?'<div class="vc-inbox">'+list.map(([title,detail,view])=>'<article><div>'+status('Требует внимания','warn')+'<h4>'+title+'</h4><small>'+detail+'</small></div>'+btn('Открыть','data-view="'+view+'"','vc-button compact')+'</article>').join('')+'</div>':'<p>Финансовых отклонений по текущим данным нет.</p>');
+  }
   function showFinance(data) {
-    const max=Math.max(data.revenue,data.cost);
-    const budget=planCost+(state.orderStage>0?620000:0);
-    return panel('Входящие документы по заказу Д',flowPanel(orderSteps,state.orderStage,'order'))+`<div class="vc-two">${panel('Экономика предприятия',bar('Выручка',data.revenue,max,fmt(data.revenue))+bar('План затрат',budget,max,fmt(budget),'#b29ac5')+bar('Прогноз затрат',data.cost,max,fmt(data.cost),'#cb7165')+bar('Прибыль',data.profit,max,fmt(data.profit),'#65967f'))}${panel('Условия оплаты',issueCard(3,data))}</div>${panel('План поступления денежных средств','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Договор</th><th>Уже получено</th><th>При сдаче</th><th>Остаток позже</th><th>Полный расчёт</th></tr></thead><tbody>'+data.rows.map(p=>`<tr><th>${p.name}</th><td>${fmt(p.received??p.advance)}</td><td>${fmt(p.receipt)}</td><td>${fmt(p.revenue-(p.received??p.advance)-p.receipt)}</td><td>День ${p.settlement}</td></tr>`).join('')+'</tbody></table></div><p class="vc-muted">Прогноз оплаты по условиям сценария. Полученные суммы отражают авансы и подтверждённые платежи.</p>')}`;
+    return financialSummary(data)+pnl(data)+cashPanel(data)+receivables(data)+panel('Расчёты по договорам','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Договор</th><th>Выручка</th><th>Получено</th><th>К получению</th></tr></thead><tbody>'+data.rows.map(p=>'<tr><th>'+p.client+'</th><td>'+fmt(p.revenue)+'</td><td>'+fmt(p.received??p.advance)+'</td><td>'+fmt(p.revenue-(p.received??p.advance))+'</td></tr>').join('')+'</tbody></table></div>')+panel('Входящие документы по заказу Д',flowPanel(orderSteps,state.orderStage,'order'))+panel('Условия оплаты договора А',issueCard(3,data));
   }
   const arnoldNotes=[
     ['Смета подписана, но в договоре появился дополнительный объём.','Отсутствует решение о цене и границах работ.','Согласуйте изменение объёма до начала выполнения.'],
@@ -449,6 +506,12 @@
   function showSecurity(){
     return `<div class="vc-two">${panel('Управление правами доступа','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Раздел</th><th>Собственник</th><th>Руководитель проектов</th><th>Кадры</th><th>HR</th><th>Продажи</th><th>Снабжение</th><th>Склад</th><th>Производство</th><th>Логистика</th><th>Финансы</th></tr></thead><tbody>'+sections.map(([id,label])=>'<tr><th>'+label+'</th>'+['owner','project','staffing','hr','sales','supply','warehouse','production','logistics','finance'].map(role=>'<td>'+ (permissions[role].includes(id)?'Доступ':'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="vc-muted">Переключите роль в меню, чтобы увидеть, какие разделы скрываются. Это учебная имитация доступа в браузере.</p>')}${panel('Защита при внедрении','<ul class="vc-security-list"><li><strong>Идентификация</strong><span>Именные аккаунты, MFA и завершение сессий.</span></li><li><strong>Доступ</strong><span>Серверная проверка разрешений и принцип минимальных прав.</span></li><li><strong>Хранение</strong><span>Шифрование при передаче, контроль ключей, хранение секретов на сервере.</span></li><li><strong>Изменения</strong><span>Журнал событий, подтверждение критических действий, резервное копирование и восстановление.</span></li></ul><p class="vc-muted">Выбор инфраструктуры и проверка мер защиты согласуются для конкретного предприятия.</p>')}</div>`;
   }
+  function recordsForView(view){
+    const docs=[['order',orderSteps,state.orderStage,['Договор','Спецификация','Заявка на материалы','Резерв','Заказ поставщику','Приходная накладная','Требование на выдачу','Производственное задание','Акт контроля качества','Приход готовой партии','Задание на перевозку','Подтверждение доставки','Счёт заказчику','Поступление оплаты']],['employee',employeeSteps,state.employeeStage,['Заявка на подбор','Интервью','Оффер','Передача в кадры','Приём на работу','Подтверждение выхода','План адаптации','Назначение на проект']]];
+    const entries=docs.flatMap(([kind,steps,stage,names])=>steps.map((step,i)=>({kind,step,i,stage,name:names[i],next:steps[i+1]?.area})).filter(x=>x.step.area===view||(x.next===view&&x.i<x.stage)));
+    if(!entries.length)return '';
+    return panel('Рабочие документы','<div class="vc-tablewrap"><table class="vc-table"><thead><tr><th>Документ</th><th>Статус</th><th>Следующий получатель</th></tr></thead><tbody>'+entries.map(x=>'<tr><th><details><summary>'+(x.kind==='order'?'Д':'HR')+'-'+String(x.i+1).padStart(2,'0')+' · '+x.name+'</summary><p>'+escape(x.step.detail)+'</p></details></th><td>'+status(x.i<x.stage?'Оформлен':x.i===x.stage?'В работе':'Ожидается',x.i<x.stage?'good':'neutral')+'</td><td>'+(x.next?areaLabel(x.next):'Маршрут завершён')+'</td></tr>').join('')+'</tbody></table></div>');
+  }
   const views={owner:showOwner,projects:showProjects,people:showPeople,staffing:showStaffing,hr:showHR,sales:showSales,supply:showSupply,warehouse:showWarehouse,production:showProduction,logistics:showLogistics,finance:showFinance,arnold:showArnold,history:showHistory,integrations:showIntegrations,security:showSecurity};
   function render(focus=false){
     const data=company();
@@ -457,7 +520,7 @@
     kpis.hidden=state.role!=='owner';
     if(state.role==='owner')renderKpis(data);else kpis.replaceChildren();
     get('vc-view-title').textContent=sections.find(s=>s[0]===state.view)[1];
-    get('vc-content').innerHTML=views[state.view](data);
+    get('vc-content').innerHTML=views[state.view](data)+recordsForView(state.view);
     if(focus)get('vc-view-title').focus({preventScroll:true});
   }
   function navigate(view){
@@ -532,10 +595,28 @@
       const key=kind==='order'?'orderStage':'employeeStage';
       const index=state[key];
       const step=steps[index];
-      if(!step||Number(d.step)!==index||state.view!==step.area||!allowed(step.area))return;
+      if(!step||Number(d.step)!==index||state.view!==step.area||!allowed(step.area)||flowInfo(steps,index,kind).blocked)return;
       state[key]++;
       state.history.unshift({title:step.done,detail:areaLabel(step.area)+' · '+step.detail});
       render();get('vc-notice').textContent=step.done+'. '+(steps[state[key]]?'Передано: '+areaLabel(steps[state[key]].area)+'.':'Маршрут завершён.');return;
+    }
+    if(d.collect&&allowed('finance')&&state.view==='finance'&&!state.receivablePaid){
+      state.receivablePaid=true;
+      state.history.unshift({title:'Поступила оплата просроченного счёта Б',detail:'600 000 ₽ · дебиторская задолженность уменьшена, остаток денег увеличен.'});
+      render();get('vc-notice').textContent='Поступление отражено в денежном потоке.';return;
+    }
+    if(d.paySupplier&&allowed('finance')&&state.view==='finance'&&state.orderStage>=6&&!state.supplierPaid){
+      state.supplierPaid=true;
+      state.history.unshift({title:'Поставщику перечислена оплата',detail:'120 000 ₽ · уменьшение денежного остатка. Расход уже учтён в бюджете заказа.'});
+      render();get('vc-notice').textContent='Оплата поставщику отражена в ДДС.';return;
+    }
+    if(d.supplyEvent&&allowed('supply')&&state.view==='supply'&&state.orderStage===5){
+      if(d.supplyEvent==='delay'&&state.supplierDelay===0){
+        state.supplierDelay=3;state.history.unshift({title:'Поставщик сообщил о задержке',detail:'Заказ Д · +3 рабочих дня к прогнозу исполнения и оплаты.'});
+      }else if(['expedite','accept'].includes(d.supplyEvent)&&state.supplierDelay>0&&!state.supplierResolution){
+        state.supplierResolution=d.supplyEvent;state.history.unshift({title:d.supplyEvent==='expedite'?'Ускоренная поставка согласована':'Новый срок поставки согласован',detail:d.supplyEvent==='expedite'?'Заказ Д · +30 000 ₽ к затратам, исходный срок восстановлен.':'Заказ Д · прогноз отгрузки сдвинут на три дня.'});
+      }else return;
+      render();get('vc-notice').textContent='План поставки, сроки и финансовый прогноз пересчитаны.';return;
     }
     if(d.import&&allowed('integrations')){
       const connector=connectors.find(c=>c.id===d.import);
@@ -545,7 +626,7 @@
     }
     if(button.id==='vc-reset'){
 
-      Object.assign(state,{view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,employeeStage:0,orderStage:0,projectProgress:{modern:2,service:3,design:1,order:0},projectActual:{modern:{},service:{},design:{},order:{}}});
+      Object.assign(state,{view:'owner',project:'modern',decisions:{},pending:null,activeIssue:null,sales:{},serviceReady:false,designReady:false,history:[],imports:{},role:'owner',leave:null,employeeStage:0,orderStage:0,receivablePaid:false,supplierPaid:false,supplierDelay:0,supplierResolution:null,projectProgress:{modern:2,service:3,design:1,order:0},projectActual:{modern:{},service:{},design:{},order:{}}});
       get('vc-role').value='owner';
       render(true);get('vc-notice').textContent='Учебная компания возвращена к исходным данным.';
     }
