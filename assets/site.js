@@ -191,3 +191,8 @@ if(industryExplorer){
   window.addEventListener('hashchange',()=>chooseIndustry(location.hash,true));
   chooseIndustry(location.hash,!!location.hash);
 }
+
+// Preserve links shared before the home page was condensed.
+if(location.pathname==='/'&&(/^#role-(owner|project|staffing|hr|sales|supply|warehouse|production|logistics|finance)$/.test(location.hash)||['#role-explorer','#start-products'].includes(location.hash))){
+  location.replace('/systems/'+location.hash);
+}
