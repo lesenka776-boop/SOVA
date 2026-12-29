@@ -82,6 +82,7 @@ if (request) {
     const status = request.querySelector('.form-status');
     const submit = request.querySelector('button');
     const payload = new FormData(request);
+    for (const [k,v] of Object.entries(sovaCampaign())) payload.set(k,v);
     payload.set('service', service.selectedOptions[0].textContent);
     submit.disabled = true;
     status.textContent = 'Отправляем заявку…';
@@ -89,6 +90,7 @@ if (request) {
       const result = await fetch(request.action, { method: 'POST', headers: { Accept: 'application/json' },
         body: payload, signal: AbortSignal.timeout(15000) });
       if (!result.ok) throw new Error('Form request failed');
+      window.sovaGoal?.("sova_request_sent");
       request.reset();
       document.getElementById('request-config').textContent = '';
       status.textContent = 'Заявка отправлена. Ответим по указанному контакту.';
@@ -100,6 +102,32 @@ if (request) {
   });
 }
 
+const sovaCampaignKeys=["utm_source","utm_medium","utm_campaign"];
+function sovaAnalyticsConsent(){try{return localStorage.getItem("sova-analytics")==="yes"}catch{return false}}
+function sovaCampaign(){
+ if(!sovaAnalyticsConsent())return {};
+ try{
+  const fresh={},p=new URLSearchParams(location.search);
+  const knownSources=["vk","tenchat","partner","yandex","google","telegram","max","business","email"];
+  const knownMedia=["organic","social","referral","content","partner","email"];
+  const source=p.get("utm_source"),medium=p.get("utm_medium"),campaign=p.get("utm_campaign");
+  if(knownSources.includes(source))fresh.utm_source=source;
+  if(knownMedia.includes(medium))fresh.utm_medium=medium;
+  if(campaign&&/^sova_[a-z0-9_]{1,48}$/.test(campaign))fresh.utm_campaign=campaign;
+  if(fresh.utm_source){sessionStorage.setItem("sova-campaign",JSON.stringify(fresh));return fresh}
+  const prior=JSON.parse(sessionStorage.getItem("sova-campaign")||"{}");const safe={};if(knownSources.includes(prior.utm_source))safe.utm_source=prior.utm_source;if(knownMedia.includes(prior.utm_medium))safe.utm_medium=prior.utm_medium;if(/^sova_[a-z0-9_]{1,48}$/.test(prior.utm_campaign||""))safe.utm_campaign=prior.utm_campaign;return safe;
+ }catch{return {}}
+}
+window.sovaGoal=function(name){
+ if(!sovaAnalyticsConsent()||typeof window.ym!=="function")return;
+ if(!["sova_request_sent","sova_messenger_click","sova_tool_result","sova_assessment_completed","sova_recruitment_offer_print"].includes(name))return;
+ window.ym(111595701,"reachGoal",name);
+};
+document.addEventListener("click",event=>{
+ const a=event.target.closest?.("a[href]");if(!a)return;
+ try{const u=new URL(a.href,location.href);if(["max.ru","vk.ru","vk.com","t.me"].includes(u.hostname))window.sovaGoal("sova_messenger_click")}catch{}
+});
+
 const analytics = document.getElementById('analytics');
 function initAnalytics() {
   window.ym = window.ym || function () { (window.ym.a ||= []).push(arguments); };
@@ -108,18 +136,19 @@ function initAnalytics() {
   script.async = true;
   script.src = 'https://mc.yandex.ru/metrika/tag.js?id=111595701';
   window.ym(111595701, 'init', { webvisor: false, clickmap: false, trackLinks: false,
-    accurateTrackBounce: true, url: location.origin + location.pathname });
+    accurateTrackBounce: true, url: location.origin + location.pathname + (Object.keys(sovaCampaign()).length ? "?" + new URLSearchParams(sovaCampaign()) : "") });
   document.head.append(script);
 }
 try {
   const consent = localStorage.getItem('sova-analytics') === 'yes';
   if (consent) {
-    analytics.textContent = 'Отключить аналитику';
+    if(analytics)analytics.textContent = 'Отключить аналитику';
     initAnalytics();
   }
-  analytics.addEventListener('click', () => {
+  analytics?.addEventListener('click', () => {
     localStorage.setItem('sova-analytics', consent ? 'no' : 'yes');
     if (consent) {
+      sessionStorage.removeItem('sova-campaign');
       for (const cookie of document.cookie.split(';')) {
         const name = cookie.trim().split('=')[0];
         if (name.startsWith('_ym')) {
@@ -131,7 +160,7 @@ try {
     location.reload();
   });
 } catch {
-  analytics.hidden = true;
+  if(analytics)analytics.hidden = true;
 }
 
 

@@ -28,6 +28,7 @@
   focus();
  }
  function finish(){
+  window.sovaGoal?.("sova_assessment_completed");
   const scores=groups.map((g,i)=>{const values=answers.slice(i*2,i*2+2).filter(x=>x>=0);return {...g,n:values.length,score:values.reduce((sum,x)=>sum+x,0),max:values.length*2};});
   const ranked=scores.filter(x=>x.n).sort((a,b)=>a.score/a.max-b.score/b.max),priority=ranked[0];
   const allGood=ranked.length>0&&ranked.every(x=>x.score===x.max);
